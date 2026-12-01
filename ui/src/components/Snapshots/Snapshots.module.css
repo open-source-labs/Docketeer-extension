@@ -1,0 +1,22 @@
+.pickers { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,18rem),1fr)); }
+.pickers label, .measure { display: grid; min-width: 0; gap: .3rem; font-weight: 600; }
+.measure { width: min(100%,24rem); }
+.scroll { overflow-x: auto; }
+.scroll table { font-variant-numeric: tabular-nums; }
+.scroll td { white-space: nowrap; }
+.scroll th[scope=row] { min-width: 9rem; }
+
+.pickers select, .measure select { min-width: 0; width: 100%; min-height: 2.75rem; }
+.scroll { container-type: inline-size; }
+.scroll table :is(td, th):nth-child(n+2) { text-align: end; }
+.scroll tbody tr[data-unchanged=true] :is(td, th) { color: light-dark(#435366, #afbbc8); font-weight: 400; }
+.scroll .changed { color: light-dark(#183f68, #c4e6ff); background: light-dark(#dceafa, #283e50); font-weight: 700; }
+@container (max-width: 36rem) {
+  .scroll table { border: 0; }
+  .scroll thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .scroll tbody { display: grid; gap: .65rem; }
+  .scroll tbody tr:nth-child(n) { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .65rem; padding: .8rem; color: var(--surface-text); background: var(--card-surface); border: 1px solid #52606e; border-radius: .55rem; }
+  .scroll tbody :is(th,td):nth-child(n) { min-width: 0; padding: 0; border: 0; white-space: normal; text-align: start; }
+  .scroll tbody th { grid-column: 1 / -1; }
+  .scroll td::before { content: attr(data-label); display: block; font-size: .8rem; font-weight: 400; color: light-dark(#435366, #bfccd8); margin-bottom: .2rem; }
+}

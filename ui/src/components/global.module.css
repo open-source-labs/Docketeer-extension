@@ -1,0 +1,36 @@
+.input, .duplicatedInput { border: 1px solid #8996a4; border-radius: .4rem; padding: .5rem .75rem; background: var(--page-background); color: var(--page-text); }
+.duplicatedInput { border-color: light-dark(#943149, #f398af); }
+.button1, .duplicatedButton1 { composes: primary from './DialogSurface.module.css'; }
+.button2, .buttonSmall { composes: action from './DialogSurface.module.css'; background: light-dark(#e8eef5, #273540); }
+.table { width: 100%; }
+.toggle {
+  appearance: none;
+  position: relative;
+  inline-size: 2.75rem;
+  block-size: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 1rem;
+  background: #555;
+  color: white;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.toggle:checked { background: #293d86; }
+.toggle::before {
+  content: '';
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: currentColor;
+}
+.toggle:checked::before { inset-inline: auto 2px; }
+@media (forced-colors: active) {
+  .toggle { appearance: auto; }
+  .toggle::before { display: none; }
+}
+@keyframes shake {
+  0%, 100% { margin-inline-start: 0; }
+  25% { margin-inline-start: .5rem; }
+  75% { margin-inline-start: -.5rem; }
+}

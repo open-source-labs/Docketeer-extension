@@ -1,5 +1,9 @@
-import { ScanObject, EverythingObj, Top3Obj } from './ui/ui-types';
+import type { ScanFinding, ScanObject, severityGroups } from './backend/contracts/scan';
+export type { ScanFinding, ScanObject } from './backend/contracts/scan';
 
+type SeverityKey = typeof severityGroups[number][1];
+type Top3Obj = Partial<Record<SeverityKey, [string, number][]>>;
+export type EverythingObj = Record<SeverityKey, ScanFinding[]>;
 
 export interface ContainerPS {
   ID: string;
@@ -9,15 +13,14 @@ export interface ContainerPS {
   Labels?: string | string[];
   LocalVolumes?: string;
   Mounts?: string;
-  Names?: string;
+  Names: string;
   Networks?: string | string[];
   Ports?: string | string[];
   RunningFor?: string;
   Size?: string;
-  State?: string; //tells if running
+  State?: string;
   Status?: string;
 }
-
 
 export interface LogObject {
   timeStamp: string;
@@ -25,7 +28,7 @@ export interface LogObject {
   containerName: string;
 }
 
-export interface VolumeType{
+export interface VolumeType {
   Availability?: string;
   Driver?: string;
   Group?: string;
@@ -38,9 +41,9 @@ export interface VolumeType{
   Status?: string;
 }
 
-export interface NetworkType{
+export interface NetworkType {
   CreatedAt?: string;
-  Driver: string;
+  Driver?: string;
   ID: string;
   IPv6?: string;
   Internal?: string;
@@ -49,124 +52,39 @@ export interface NetworkType{
   Scope?: string;
 }
 
-export interface NetworkContainerType extends ContainerPS{
+export interface NetworkContainerType {
+  ID: string;
   Name: string;
-  EndpointID: string;
-  MacAddress: string;
-  IPv4Address: string;
-  IPv6Address: string;
-  containerName?: string;
-  containerIP?: string;
+  EndpointID?: string;
+  MacAddress?: string;
+  IPv4Address?: string;
+  IPv6Address?: string;
 }
 
-export interface NetworkInspect{
-  Name: string;
-  Id: string;
-  Created?: string;
-  Scope?: string;
-  Driver?: string;
-  EnableIPv6?: boolean;
-  IPAM?: {
-    Driver?: string;
-    Options: object;
-    Config?: { Subnet?: string, Gateway?: string }[];
-  }
-  Internal?: boolean;
-  Attachable?: boolean;
-  Ingress?: boolean;
-  ConfigFrom?: { Network?: string };
-  ConfigOnly?: boolean;
-  Containers: {
-    [key: string]: NetworkContainerType;
-  }
-  Options?: object;
-  Labels?: object;
+export interface DockerImage {
+  Containers?: string;
+  CreatedAt?: string;
+  CreatedSince?: string;
+  Digest?: string;
+  ID: string;
+  Repository: string;
+  SharedSize?: string;
+  ScanName?: string;
+  Size?: string;
+  Tag: string;
+  UniqueSize?: string;
 }
 
-export interface ImageType {
-	Containers?: string;
-	CreatedAt?: string;
-	CreatedSince?: string;
-	Digest?: string;
-	ID: string;
-	Repository: string;
-	SharedSize?: string;
-	ScanName?: string;
-	Size: string;
-	Tag: string;
-	UniqueSize?: string;
-	VirtualSize?: string;
-	Vulnerabilities?: ScanObject;
-	Top3Obj?: Top3Obj;
-	Everything?: EverythingObj;
+export interface ImageType extends DockerImage {
+  scanId?: string;
+  provenance?: import('./backend/contracts/osv').OsvProvenance;
+  Vulnerabilities?: ScanObject;
+  Top3Obj?: Top3Obj;
+  Everything?: EverythingObj;
 }
 
-export interface ImageCardProps {
-	imgObj: ImageType;
-	key: number;
-	runImageAlert: (Image: ImageType) => void;
-	removeImageAlert: (Image: ImageType) => void;
-  index: number;
-  reset: boolean;
-  setReset: (boolean) => void;
-  isHovered: string;
-  highContrast: boolean;
-}
-
-export interface NetworkAndContainer{
+export interface NetworkAndContainer {
+  networkId: string;
   networkName: string;
   containers: NetworkContainerType[];
-}
-
-// export interface PromDataSource {
-//   id?: number;
-//   type_of?: string;
-//   type_of_id: number;
-//   url: string;
-//   endpoint: string;
-//   ssh_key?: string;
-//   match?: string;
-//   jobname: string;
-// }
-
-export interface PromDataSourceType {
-  id?: number;
-  jobname?: string;
-  url?: string;
-  endpoint?: string;
-  type_of?: string;
-  match?: string;
-}
-
-export interface EndpointType {
-  id: number;
-  type_of: string;
-}
-
-export interface Metric {
-  metricName: string;
-  metricQuery: string;
-}
-
-export interface MetricsEntry{
-  date?: string;
-  diskSpace?: string;
-  swap?: string;
-  CPU_usage?: string;
-  available_Memory?: string;
-  memory?: string;
-}
-
-export interface MetricsDB{
-  'Date': string;
-  'Disk Space': string;
-  'Memory': string;
-  'Swap': string;
-  'CPU Usage': string;
-  'Available Memory': string;
-}
-
-export interface metricData {
-  status: string;
-  data: object;
 }

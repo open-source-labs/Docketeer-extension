@@ -1,0 +1,12 @@
+.wrapper { composes: page from '../Page.module.css'; }
+.inventory { overflow-x: auto; border: 1px solid #75828e; border-radius: .75rem; background: var(--card-surface); color: var(--surface-text); }
+.inventory th, .inventory td { vertical-align: top; }
+.inventory th code { display: block; font-size: .78rem; font-weight: normal; color: light-dark(#435366, #bfccd7); }
+.members { display: flex; flex-wrap: wrap; gap: .4rem; list-style: none; }
+.members li { background: light-dark(#e4edf7, #344656); padding: .2rem .55rem; border-radius: .35rem; }
+.members code { display: block; font-size: .8rem; color: light-dark(#435366, #cad8e5); overflow-wrap: anywhere; }
+.emptyGroup > h2 { font-weight: 600; padding-block: .5rem; }
+@media (max-width: 34rem) { .inventory :is(th,td) { padding: .4rem; } }
+
+.header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.prune { composes: destructive from '../DialogSurface.module.css'; }

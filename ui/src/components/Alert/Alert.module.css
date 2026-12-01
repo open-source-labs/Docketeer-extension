@@ -1,0 +1,20 @@
+.notice {
+  composes: surface from '../DialogSurface.module.css';
+  position: fixed; inset: auto 1rem 1rem auto; z-index: 100000;
+  width: max-content; max-width: min(31rem, calc(100% - 2rem));
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start; gap: .65rem; padding: .85rem 1rem; font-size: .95rem;
+}
+.svg { width: 1.25rem; height: 1.25rem; margin-top: .12rem; stroke: currentColor; color: light-dark(#235986, #9bd8ff); }
+.notice[data-kind=success] .svg { color: light-dark(#1d654a, #abddcb); }
+.notice[data-kind=warning] .svg { color: light-dark(#81500a, #f2d579); }
+.notice[data-kind=error] .svg { color: light-dark(#943149, #f398af); }
+.dismiss { width: 1.65rem; height: 1.65rem; border-radius: .35rem; font-size: 1.2rem; line-height: 1; }
+.dismiss:hover { background: var(--control-hover); }
+.buttonHolder { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }
+.dialog { composes: centered from '../DialogSurface.module.css'; padding: 1.25rem; }
+.general { text-align: left; }
+.general .buttonHolder { justify-content: flex-end; }
+.primary { composes: primary from '../DialogSurface.module.css'; }
+.promptHeader { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: .75rem; }
+.destructive { composes: destructive from '../DialogSurface.module.css'; }

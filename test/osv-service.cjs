@@ -1,0 +1,92 @@
+// Qualify the compiled egress boundary without sending the fixture's private fields.
+const assert=require('node:assert/strict');
+const {coordinate,queryInventory}=require('../backend/dist/controllers/osv/service');
+const {ownContainer}=require('../backend/dist/controllers/osv/job');
+const {reclaim,jobLabel}=require('../backend/dist/controllers/osv/jobRecovery');
+const valid={name:'idna',version:'3.6',ecosystem:'PyPI'};
+const signal=AbortSignal.timeout(30000);
+const modified='2026-01-01T00:00:00Z';
+const advisory={id:'TEST-1',modified,affected:[{package:{name:'idna',ecosystem:'PyPI'}}],aliases:['CVE-2024-12345']};
+const response=(value,status=200,headers={})=>new Response(JSON.stringify(value),{status,headers});
+(async()=>{
+  const parent='c'.repeat(64), job='b'.repeat(64), image='sha256:'+'a'.repeat(64);
+  const mount=(id,name)=>'10 1 9:1 /docker/containers/'+id+'/'+name+' /etc/'+name+' rw - ext4 /dev/root rw';
+  assert.equal(ownContainer([mount(parent,'hosts'),mount(parent,'hostname')].join('\n')),parent);
+  assert.throws(()=>ownContainer(mount(parent,'hosts')));
+  assert.throws(()=>ownContainer([mount(parent,'hosts'),mount(job,'hostname')].join('\n')));
+  const receipt={ticket:'69cbc64f-525e-48d1-a20f-fad36c38dfd8',parent,id:job,image,created:1};
+  const inspect={Id:job,Name:'/docketeer-scan-'+receipt.ticket,Image:image,
+    Config:{Labels:{[jobLabel]:receipt.ticket,'io.docketeer.scan-parent':parent}},
+    HostConfig:{AutoRemove:true,ReadonlyRootfs:true,NetworkMode:'none'},Mounts:[{Type:'volume',Destination:'/input'}]};
+  for(const change of [{Id:parent},{Name:'/other'},{Image:'sha256:'+job},{Config:{Labels:{}}},
+    {HostConfig:{...inspect.HostConfig,AutoRemove:false}},{Mounts:[{Type:'bind',Destination:'/input'}]}]){
+    const methods=[];
+    await assert.rejects(reclaim(async method=>{methods.push(method);return Buffer.from(JSON.stringify({...inspect,...change}));},receipt));
+    assert.deepEqual(methods,['GET']);
+  }
+  const { EngineStatusError } = require('../backend/dist/controllers/docker/engine');
+  let removalRequests=0;
+  await assert.rejects(reclaim(async (method,path)=>{
+    if (method==='DELETE') {removalRequests++;throw new EngineStatusError(409);}
+    assert.equal(path,'/containers/'+job+'/json');
+    if (removalRequests) throw new Error('readback interrupted');
+    return Buffer.from(JSON.stringify(inspect));
+  },receipt),/readback interrupted/);
+  assert.equal(removalRequests,1);
+  assert.deepEqual(coordinate({...valid,path:'/private',layer:'fixture',commit:'a'.repeat(40)}),valid);
+  for (const redacted of [{name:'/var/lib/thing'},{version:'file:../secret'},{ecosystem:'GIT'},
+    {name:'https://token@host/a'},{name:'other@secret'},{version:'../../image'},{ecosystem:'unknown'}]) {
+    assert.equal(coordinate({...valid,...redacted}),null);
+  }
+  const calls=[];
+  global.fetch=async(url,opts)=>{
+    calls.push(url);
+    assert.ok(url.startsWith('https://api.osv.dev/v1/'));assert.equal(opts.redirect,'error');
+    if (url.endsWith('/querybatch')) {
+      const {queries}=JSON.parse(opts.body);
+      assert.deepEqual(queries,[{package:{name:'idna',ecosystem:'PyPI'},version:'3.6',...(calls.length===2 && {page_token:'next'})}]);
+      return response({results:[{vulns:[{id:'TEST-1',modified}],...(calls.length===1 && {next_page_token:'next'})}]});
+    }
+    assert.ok(url.endsWith('/vulns/TEST-1'));return response(advisory);
+  };
+  const ok=await queryInventory([valid,{...valid,secret:'fixture'}, {...valid,version:'/private'}],signal);
+  assert.equal(ok.queried,1);assert.equal(ok.skipped,1);assert.equal(ok.everything.length,1);assert.equal(ok.everything[0].Severity,'Unknown');assert.equal(calls.length,3);
+  assert.equal(ok.everything[0]['Data Source'],'https://osv.dev/vulnerability/TEST-1');
+  for (const malformed of [{},{results:[]},{results:[null]},{results:[{wrong:[]}]},{results:[{vulns:[{}]}]},{results:[{next_page_token:'same'}]}]) {
+    global.fetch=async()=>response(malformed);await assert.rejects(queryInventory([valid],signal));
+  }
+  for (const bad of [{...advisory,id:'TEST-2'},{...advisory,modified:'2027-01-01'},{...advisory,affected:[]}]) {
+    global.fetch=async url=>response(url.endsWith('/querybatch')?{results:[{vulns:[{id:'TEST-1',modified}]}]}:bad);
+    await assert.rejects(queryInventory([valid],signal));
+  }
+  const alpine={name:'openssl',version:'3.5.9-r0',ecosystem:'Alpine:v3.22'};
+  global.fetch=async url=>response(url.endsWith('/querybatch') ? {results:[{vulns:[{id:'TEST-1',modified}]}]} :
+    {...advisory, modified:'2025-12-31T23:00:00Z', summary:'Older description',
+      affected:[{package:{name:'openssl',ecosystem:'Alpine:v3.24'}}],database_specific:{severity:'HIGH'}});
+  const lagged=await queryInventory([alpine],signal);
+  assert.equal(lagged.everything.length,1);
+  assert.equal(lagged.everything[0].Severity,'Unknown');
+  assert.equal(lagged.everything[0]['Rating source'],'Awaiting current OSV advisory details');
+  assert.equal(lagged.everything[0].Ecosystem,alpine.ecosystem);
+  assert.equal(lagged.everything[0].Modified,modified);
+  assert.equal(lagged.everything[0].Aliases,'');
+  assert.equal(lagged.everything[0].Description,'');
+  let tries=0;
+  global.fetch=async()=>++tries===1?response({},503):response({results:[{}]});
+  assert.equal((await queryInventory([valid],signal)).everything.length,0);assert.equal(tries,2);
+  // The first in-flight call extends the cooldown after the second has begun backing off.
+  const first=Promise.withResolvers(),waiting=Promise.withResolvers();
+  tries=0;global.fetch=async()=>{
+    if (++tries===1) return first.promise;
+    if (tries===2) {waiting.resolve();return response({},503);}
+    return response({results:[{}]});
+  };
+  const concurrent=Promise.allSettled([queryInventory([valid],signal),queryInventory([valid],signal)]);
+  await waiting.promise;
+  await new Promise(resolve=>setImmediate(resolve));
+  first.resolve(response({},429,{'Retry-After':'60'}));
+  assert.deepEqual((await concurrent).map(r=>r.status),['rejected','rejected']);
+  assert.equal(tries,2);
+  await assert.rejects(queryInventory([valid],AbortSignal.abort()));assert.equal(tries,2);
+  console.log('OSV disclosure, deduplication, pagination, detail identity, missing data, backoff and cancellation passed.');
+})().catch(error=>{console.error(error.message);process.exitCode=1;});

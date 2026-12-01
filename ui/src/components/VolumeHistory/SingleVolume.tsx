@@ -1,37 +1,32 @@
-/* eslint-disable react/prop-types */
-// we import Dispatch and SetStateAction to type declare the result of invoking useState
-import React, { useState, Dispatch, SetStateAction, useEffect } from 'react';
-import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
-import { VolumeObj } from '../../../ui-types';
-import globalStyles from '../global.module.scss';
-import styles from './VolumeHistory.module.scss';
+import React from 'react';
+import actions from '../DialogSurface.module.css';
+import styles from './VolumeHistory.module.css';
 import { ContainerPS } from '../../../../types';
 
-interface SVJSX {
+interface VolumeProps {
   volName: string;
-  onHover: () => void;
-  removeClick: (arg0: string) => void;
+  removeClick: (name: string) => void;
   containers: ContainerPS[];
 }
 
-const SingleVolume = ({volName, onHover, removeClick, containers}: SVJSX): React.JSX.Element => {
+const SingleVolume = ({volName, removeClick, containers}: VolumeProps): React.JSX.Element => {
 
   return (
               <div className={`${styles.volumesCard}`}>
-                <div onMouseOver={onHover}>
-                  <h3 style={{ color: '#6cc6f0' }}>{`${volName.substring(0, 20)}...`}</h3>
+                <div>
+                  <h2>{volName}</h2>
                 </div>
                 <div>
                   {containers.length ? (
-                    containers.map((container, j) => (
-                      <div key={`vol-${j}`}>
-                        <strong style={{color: 'rgb(156, 171, 213)'}}>Container: </strong>
+                    containers.map(container => (
+                      <div key={container.ID}>
+                        <strong>Container: </strong>
                         {container.Names}
                         <br />
-                        <strong style={{color: 'rgb(156, 171, 213)'}}>Status: </strong>
+                        <strong>Status: </strong>
                         {container.State}
                         <br />
-                        <strong style={{color: 'rgb(156, 171, 213)'}}>Runtime: </strong>
+                        <strong>Runtime: </strong>
                         {container.Status}
                       </div>
                     ))
@@ -42,10 +37,11 @@ const SingleVolume = ({volName, onHover, removeClick, containers}: SVJSX): React
                   )}
                 </div>
                 <button
-                  className={globalStyles.button1}
+                  className={actions.remove}
+                  disabled={containers.length > 0}
                   onClick={() => removeClick(volName)}
                 >
-                  Remove Volume
+                  {containers.length ? 'In use' : 'Remove volume'}
                 </button>
               </div>
             

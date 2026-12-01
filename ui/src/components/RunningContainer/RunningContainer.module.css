@@ -1,0 +1,10 @@
+.containerCard, .containerCardStopped { composes: card from '../Page.module.css'; display: flex; flex-direction: column; }
+.containerTextHolder h2 { margin-bottom: .35rem; font-size: 1.1rem; }
+.flexSpacing { color: light-dark(#435366, #c6d1dc); font-size: .92rem; }
+.metricText { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); gap: .45rem; }
+.metricSubtext { padding: .55rem .7rem; border-radius: .4rem; background: var(--table-header); font-variant-numeric: tabular-nums; }
+.metricSubtext span { color: light-dark(#435366, #c6d1dc); font-size: .8rem; }
+.buttonHolder { margin-top: auto; padding-top: .7rem; border-top: 1px solid #64717e; }
+.buttonSpacer { composes: toolbar from '../Page.module.css'; }
+.buttonSmall, .buttonSmallBottom, .buttonRun { composes: action from '../DialogSurface.module.css'; }
+.buttonRemove { composes: remove from '../DialogSurface.module.css'; }

@@ -1,36 +1,31 @@
-import React from 'react';
-import { Routes, Route } from 'react-router-dom';
-import Metrics from './components/Metrics/Metrics';
-import Snapshots from './components/Snapshots/Snapshots';
-import Images from './components/Images/Images';
-import Containers from './components/Containers/Containers';
-import VolumeHistory from './components/VolumeHistory/VolumeHistory'; // need to fix types
-import ProcessLogs from './components/ProcessLogs/ProcessLogs';
+import { lazy } from 'react';
+import { Navigate, Routes, Route } from 'react-router';
 import SharedLayout from './components/SharedLayout/SharedLayout';
-import Network from './components/Network/Network';
-import K8Metrics from './components/K8Metrics/K8Metrics'
-import Configuration from './components/Configuration/Configuration';
 
+const Containers = lazy(() => import('./components/Containers/Containers'));
+const VolumeHistory = lazy(() => import('./components/VolumeHistory/VolumeHistory'));
+const Metrics = lazy(() => import('./components/Metrics/Metrics'));
+const Snapshots = lazy(() => import('./components/Snapshots/Snapshots'));
+const ProcessLogs = lazy(() => import('./components/ProcessLogs/ProcessLogs'));
+const Images = lazy(() => import('./components/Images/Images'));
+const Network = lazy(() => import('./components/Network/Network'));
+const Configuration = lazy(() => import('./components/Configuration/Configuration'));
 
-const App = (): React.JSX.Element => {
+export default function App() {
   return (
     <Routes>
-      <Route path="/" element={<SharedLayout />}>
-        <Route path="/" element={<Containers />} />
-        <Route path="/volume" element={<VolumeHistory />} />
-        <Route path="/metrics" element={<Metrics />} />
-        <Route path="/snapshots" element={<Snapshots />} />
-        <Route path="/K8Metrics" element={<K8Metrics />} />
-        <Route path="/logs" element={<ProcessLogs />} />
-        {/* <Route path="/about" element={<About />} /> */}
-        <Route path="/images" element={<Images />} />
-        <Route path="/network" element={<Network />} />
-        <Route path="/configuration" element={<Configuration />} />
+      <Route element={<SharedLayout />}>
+        <Route index element={<Navigate to="/images" replace />} />
+        <Route path="containers" element={<Containers />} />
+        <Route path="volume" element={<VolumeHistory />} />
+        <Route path="metrics" element={<Metrics />} />
+        <Route path="snapshots" element={<Snapshots />} />
+        <Route path="logs" element={<ProcessLogs />} />
+        <Route path="images" element={<Images />} />
+        <Route path="network" element={<Network />} />
+        <Route path="system-cleanup" element={<Navigate to="/containers" replace />} />
+        <Route path="configuration" element={<Configuration />} />
       </Route>
     </Routes>
   );
-};
-
-
-
-export default App;
+}

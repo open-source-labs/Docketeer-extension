@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": { "typeAware": true },
+  "plugins": ["typescript", "react"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "no-console": ["error", { "allow": ["log", "warn", "error", "info", "trace"] }],
+    "no-unused-vars": "error",
+    "prefer-const": "warn",
+    "react/exhaustive-deps": "warn",
+    "react/rules-of-hooks": "error",
+    "typescript/no-floating-promises": ["error", { "ignoreVoid": false }],
+    "typescript/await-thenable": "error"
+  },
+  "env": { "browser": true, "node": true, "jest": true },
+  "ignorePatterns": ["**/node_modules/**", "**/dist/**", "ui/build/**", "out/**", "coverage/**"]
+}

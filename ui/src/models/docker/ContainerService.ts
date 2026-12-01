@@ -1,67 +1,55 @@
-import { ddClientRequest, encodeQuery } from "../ddClientRequest";
-import { ContainerPS, LogObject } from "../../../../types";
+import { inventory, isContainer } from '../../../../backend/contracts/dockerInventory';
+import { isRecord } from '../../../../backend/contracts/record';
+import { isSample } from '../../../../backend/contracts/containerSample';
+import { acknowledged, resourceSegment, ddClientRequest, desktopService } from '../ddClientRequest';
+import type { LogObject } from '../../../../types';
 
 export const ContainerService = {
-  async getRunningContainers(): Promise<ContainerPS[]> {
-    return await ddClientRequest<ContainerPS[]>('/api/docker/container/running');
-  },
-
-  async getStoppedContainers(): Promise<ContainerPS[]> {
-    return await ddClientRequest('/api/docker/container/stopped'); 
-  },
-
-  async removeContainer(containerId: string): Promise<boolean> {
+  async sample(id: string, signal: AbortSignal) {
+    signal.throwIfAborted();
+    const url = '/api/docker/container/stats';
+    const token = crypto.randomUUID();
+    const sdk = desktopService();
+    const cancel = () => { void sdk?.request({ method: 'POST', url: url + '/cancel', data: { token }, headers: {} }).catch(() => {}); };
+    if (sdk) signal.addEventListener('abort', cancel, { once: true });
     try {
-      await ddClientRequest(`/api/docker/container/${containerId}`, 'DELETE');
-      return true;
-    } catch (error) {
-      console.error(error);
-      return false;
-    }
+      const data = await ddClientRequest(url, 'POST', { id, token }, {}, signal);
+      signal.throwIfAborted();
+      if (data === null) return null;
+      if (!isSample(data) || !data.id.startsWith(id)) throw new Error('Invalid container statistics');
+      return data;
+    } finally { signal.removeEventListener('abort', cancel); }
   },
 
-  async runContainer(containerId: string): Promise<boolean> {
-    try {
-      await ddClientRequest(`/api/docker/container/start`, 'POST', {id: containerId});
-      return true;
-    } catch (error) {
-      console.error(error);
-      return false;
-    }
+  async getRunningContainers(signal?: AbortSignal) {
+    return inventory(await ddClientRequest('/api/docker/container/running', 'GET', {}, {}, signal), isContainer);
   },
 
-  async bashContainer(containerId: string): Promise<boolean> {
-    try {
-
-      await ddClientRequest(`/api/docker/container/bashed`, 'POST', {id: containerId})
-      return true
-    } catch (error) {
-      console.error(`Failed to exec into container with ID ${containerId}`)
-      return false
-    }
+  async getStoppedContainers(signal?: AbortSignal) {
+    return inventory(await ddClientRequest('/api/docker/container/stopped', 'GET', {}, {}, signal), isContainer);
   },
 
-  async stopContainer(containerId: string): Promise<boolean> {
-    try {
-      await ddClientRequest(`/api/docker/container/stop`, 'POST', {id: containerId});
-      return true;
-    } catch (error) {
-      console.error(error);
-      return false;
-    }
+  removeContainer(id: string) {
+    return acknowledged(() => ddClientRequest('/api/docker/container/' + resourceSegment(id), 'DELETE'));
   },
 
-  async getLogs(containerList: string[], start: string | null, stop: string | null, offset?: number): Promise<{[key: string]: LogObject[]}> {
-    try {
-      const containerString = containerList.join(",");
-      const query = encodeQuery({ containerNames: containerString, start, stop, offset: String(offset) });
-      const logs: {[key: string]: LogObject[]} = await ddClientRequest(`/api/docker/container/logs?${query}`);
-    return logs;
-  } catch (error) {
-      console.error("Error fetching logs:", error);
-    throw new Error("Failed to fetch logs from server.");
-  }
-}
-}
+  runContainer(id: string) {
+    return acknowledged(() => ddClientRequest('/api/docker/container/start', 'POST', { id }));
+  },
 
+  stopContainer(id: string) {
+    return acknowledged(() => ddClientRequest('/api/docker/container/stop', 'POST', { id }));
+  },
 
+  async getLogs(containerList: string[], start: string | null, stop: string | null, signal?: AbortSignal) {
+    const query = new URLSearchParams({ containerNames: containerList.join(',') });
+    if (start) query.set('start', new Date(start).toISOString());
+    if (stop) query.set('stop', new Date(stop).toISOString());
+    const logs = await ddClientRequest('/api/docker/container/logs?' + query, 'GET', {}, {}, signal);
+    const valid = (stream: unknown): stream is LogObject[] => Array.isArray(stream) &&
+      stream.every(row => isRecord(row) && typeof row.containerName === 'string' &&
+        typeof row.logMsg === 'string' && typeof row.timeStamp === 'string');
+    if (!isRecord(logs) || !valid(logs.stdout) || !valid(logs.stderr)) throw new Error('Invalid log response');
+    return { stdout: logs.stdout, stderr: logs.stderr };
+  },
+};

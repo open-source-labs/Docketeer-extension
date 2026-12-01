@@ -1,158 +1,82 @@
-import express, { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
-import { ServerError } from './backend-types';
 import process from 'process';
-import cookieParser from 'cookie-parser';
-import bodyParser from 'body-parser';
-import mongoose from "mongoose";
-import containerRouter from './routers/docker/containerRouter';
-import imageRouter from './routers/docker/imageRouter';
-import volumeRouter from './routers/docker/volumeRouter';
-import networkRouter from './routers/docker/networkRouter';
-import systemRouter from './routers/docker/systemRouter';
-import configRouter from './routers/prometheus/configRouter';
-import saveMetricsRouter from './routers/docker/saveMetricsRouter';
-import metricsAlertService from './services/metricsAlertService';
+import type { Server } from 'node:http';
+import { openHistory, closeHistory } from './db/history';
+import { recoverAtStartup } from './controllers/osv/job';
+import { stopScans } from './controllers/osv/scan';
+import { cancelCommands } from './controllers/operation';
+import { createBrowserCredential } from './browserCredential';
+import { createApp } from './app';
+import { startContainerHistory, stopContainerHistory } from './services/containerHistory';
 
-// DO NOT USE CORS!
-// It will mess up the ddClientRequest!
+const browser = process.env.MODE === 'browser';
+const credential = browser ? createBrowserCredential() : undefined;
+if (credential) process.once('exit', credential.remove);
+const app = createApp(browser, credential?.token);
 
-// const PORT = 3003;
-let SOCKETFILE: string;
-if (process.env.MODE === 'browser') {
-  SOCKETFILE = '3000';
-} else {
-  SOCKETFILE = '/run/guest-services/backend.sock';
+let listener: Server | undefined;
+let draining = false;
+async function start() {
+  await openHistory();
+  if (draining) return;
+  startContainerHistory();
+  void recoverAtStartup().catch(() => console.error('Pending scanner jobs require recovery on the Docketeer data volume.'));
+  if (credential) {
+    const host = process.env.DOCKETEER_DEV_HOST || '127.0.0.1';
+    listener = app.listen(3000, host, () => {
+      console.log(`Listening on http://${host}:3000`);
+      console.log(`Browser token file: ${credential.path}`);
+    });
+  } else {
+    const socketPath = '/run/guest-services/backend.sock';
 
-  // Resets the docker socket, prevents the issue of VM socket being in use error but not always
-  try {
-    fs.unlinkSync(SOCKETFILE);
-    console.log('Deleted the UNIX file.');
-  }
-  catch (err) {
-    console.log('Did not need to delete the UNIX socket file.');
+    // The guest-services directory is private to this extension.
+    try {
+      fs.unlinkSync(socketPath);
+    }
+    catch (err) {
+      if (!(err instanceof Error && 'code' in err && err.code === 'ENOENT')) throw err;
+    }
+
+    listener = app.listen(socketPath, () => console.log(`Listening on socket: ${socketPath}`));
   }
 }
-
-// CONNECTING MONGO:
-// DO NOT CHANGE - SIGNED UP WITH DOCKETEER GMAIL!
-// Uncomment if you want to host your scans in the MongoDB cloud account for Docketeer
-// Database: docketeer - Collection: imagemodels
-// const URI =
-//   'mongodb+srv://docketeer:MaIQDkTCJlqyzWNu@docketeerextension.h4ubyyv.mongodb.net/';
-
-/*
-If your application inside the Docker container needs to connect to a service on the host machine (in this case, MongoDB),
-you can't use localhost in the connection string. localhost inside a Docker container refers to the container itself, not the
-host machine.
-
-If you're using Docker Desktop for Mac, you can use host.docker.internal as the hostname to connect to your host machine.
-So your MongoDB connection string would look something like this: mongodb://host.docker.internal:27017.
-*/
-
-// USE LOCAL HOST INSTEAD OF CLOUD ATLAS
-const URI = 'mongodb://host.docker.internal:27017'
-
-mongoose
-  .connect(
-    URI,
-    {
-      dbName: 'docketeer'
-    }
-  )
-  .then(() => {
-    console.log("Connected to Mongo DB.");
-    // Initialize the metrics alert monitoring system
-    // This service will continuously monitor Docker metrics and trigger alerts
-    // when certain thresholds are exceeded (e.g., high CPU usage, memory consumption)
-    metricsAlertService.startMonitoring();
-  })
-  .catch((err) => console.log(err));
-
-/**
- *  "413 Request Entity Too Large" error
- *  Article: https://blog.hubspot.com/website/413-request-entity-too-large
- *  Need to add {limit: '50mb'} to increase the transfer limit (default is 10-15 mb)
- */
-
-const app = express();
-app.use(bodyParser.json({ limit: '50mb' })); // set file size limit to 50mb
-app.use(cookieParser());
-app.use(express.json({ limit: '50mb' })); // set file size limit to 50mb
-app.use(express.urlencoded({ extended: true, limit: '50mb' })); // set file size limit to 50mb
-
-// Add CPU stress test endpoint
-app.post('/api/test/cpu-stress', (req: Request, res: Response) => {
-  const duration = parseInt(req.query.duration as string) || 30; // Duration in seconds
-  const startTime = Date.now();
-  
-  // CPU-intensive operation
-  const stressCPU = () => {
-    const endTime = Date.now();
-    if (endTime - startTime >= duration * 1000) {
-      res.json({ message: `CPU stress test completed after ${duration} seconds` });
-      return;
-    }
-    
-    // Perform CPU-intensive calculations
-    for (let i = 0; i < 1000000; i++) {
-      Math.sqrt(Math.random() * 1000000);
-    }
-    
-    // Continue the loop
-    setImmediate(stressCPU);
-  };
-  
-  console.log(`Starting CPU stress test for ${duration} seconds...`);
-  stressCPU();
+void start().catch(async () => {
+  console.error('Backend startup failed. Check the private Docketeer data directory and listener.');
+  await closeHistory().catch(() => {});
+  process.exit(1);
 });
 
-app.use('/api/docker/container', containerRouter);
-app.use('/api/docker/image', imageRouter);
-app.use('/api/docker/volume', volumeRouter);
-app.use('/api/docker/network', networkRouter);
-app.use('/api/docker/system', systemRouter);
-app.use('/api/prometheus/config', configRouter);
-app.use('/api/saveMetricsEntry', saveMetricsRouter);
+process.once('exit', cancelCommands);
 
-// Catch-All Error Handler
-app.use('/', (req: Request, res: Response): Response => {
-  return res
-    .status(404)
-    .json({ error: 'Endpoint does not exist' });
-});
-
-// Global Error Handler
-app.use(
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  (err: ServerError, req: Request, res: Response, next: NextFunction): Response => {
-    const defaultErr: ServerError = {
-      log: {err:'Express error handler caught unknown middleware error'},
-      status: 500,
-      message: 'internal server error: HELLLO',
-    };
-
-    const errorObj: ServerError = Object.assign({}, defaultErr, err);
-    console.log(errorObj.log);
-    return res.status(errorObj.status).json(errorObj.message);
+function shutdown() {
+  if (draining) return;
+  draining = true;
+  const collected = stopContainerHistory();
+  const scans = stopScans();
+  async function drained(error?: Error) {
+    try {
+      await scans;
+      await collected;
+      await closeHistory();
+      if (error) throw error;
+      process.exit(0);
+    } catch {
+      console.error('Backend resource cleanup failed.');
+      process.exit(1);
+    }
   }
-);
+  if (listener) {
+    listener.close(drained);
+    listener.closeIdleConnections();
+  } else drained().catch(() => process.exit(1));
+  cancelCommands();
+  // Bound draining clients even when another service is unavailable.
+  setTimeout(() => process.exit(1), 8_000).unref();
+}
 
-app.listen(SOCKETFILE, (): void => {
-  console.log(`Listening on socket: ${SOCKETFILE}`);
-});
-
-// Graceful shutdown handlers for the metrics alert system
-// These ensure that the monitoring service is properly stopped
-// when the server receives termination signals
-process.on('SIGTERM', () => {
-  metricsAlertService.stopMonitoring();
-  console.log('Stopped metrics monitoring');
-});
-
-process.on('SIGINT', () => {
-  metricsAlertService.stopMonitoring();
-  console.log('Stopped metrics monitoring');
-});
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
+if (process.env.STATUS === 'development') process.on('SIGUSR2', shutdown); // manual development restart
 
 module.exports = app;

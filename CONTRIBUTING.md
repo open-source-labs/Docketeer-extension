@@ -4,7 +4,7 @@ First of all, thank you for your contribution.
 
 ## Reporting Bugs
 
-All code changes happen through Github Pull Requests and we actively welcome them. To submit your pull request, follow the steps below:
+Use GitHub issues to report bugs. The [modernization report](docs/Modernization.md) describes the proposed changes and release gates.
 
 ## Pull Requests
 
@@ -20,11 +20,15 @@ Note: Any contributions you make will be under the MIT Software License and your
 
 We use GitHub issues to track public bugs. Please ensure your description is clear and has sufficient instructions to be able to reproduce the issue.
 
+## Verification
+
+Use Node 26.14.0 LTS (`nvm use`) and the lockfile-installed TypeScript 7.0.2 in each application package. After installing all three locks, run `npm run typecheck` from the root to check the backend and UI without emitting files. Each production build also checks its entire project. See the [verification guide](docs/Testing.md) for current commands and qualification boundaries.
+
 ## Coding Style
 
 2 spaces for indentation rather than tabs
 80 character line length
-Run npm run lint to comform to our lint rules
+Run `npm run lint` after installing the root, backend and UI lockfiles. Oxlint checks JavaScript, TypeScript, React hooks and type-aware rules. The enforced gate allows zero warnings and zero errors.
 
 ## License
 

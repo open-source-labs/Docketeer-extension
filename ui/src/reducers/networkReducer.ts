@@ -1,34 +1,40 @@
-import { PayloadAction, createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import { NetworkStateType } from '../../ui-types';
-import { NetworkAndContainer, NetworkContainerType } from '../../../types';
-import Client from '../models/Client';
+import type { NetworkAndContainer } from '../../../types';
+import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
+import { NetworkService } from '../models/docker/NetworkService';
 
-const initialState: NetworkStateType = {
+interface NetworkState {
+  requestId?: string;
+  networkContainerList: NetworkAndContainer[];
+}
+
+const initialState: NetworkState = {
   networkContainerList: [],
 };
 
 export const fetchNetworkAndContainer = createAsyncThunk(
   'networks/setNetworkAndContainer',
-  async () => {
-    const networkAndContainer: NetworkAndContainer[] = await Client.NetworkService.getAllContainersOnAllNetworks()
-    return networkAndContainer;
-  }
+  (_, { signal }) => NetworkService.getAllContainersOnAllNetworks(signal)
 )
 
-export const networkSlice = createSlice({
+const networkSlice = createSlice({
   name: 'networks',
   initialState,
   reducers: {},
   extraReducers(builder) {
     builder
+      .addCase(fetchNetworkAndContainer.pending, (state, action) => {
+        state.requestId = action.meta.requestId;
+      })
       .addCase(fetchNetworkAndContainer.fulfilled, (state, action) => {
+        if (state.requestId !== action.meta.requestId) return;
         state.networkContainerList = action.payload;
+        delete state.requestId;
+      })
+      .addCase(fetchNetworkAndContainer.rejected, (state, action) => {
+        if (state.requestId === action.meta.requestId) delete state.requestId;
       })
   },
 });
 
-// export const {
-//   refreshNetworkList,
-// } = networkSlice.actions;
 
 export default networkSlice.reducer;

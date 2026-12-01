@@ -1,24 +1,12 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "outDir": "./dist",
-    "module": "CommonJS",
-    "baseUrl": ".",
-    "esModuleInterop": true,
-    "paths": {
-    "*": [
-      "../backend_node_modules/node_modules/*",
-      "../node_modules/*"
-    ]
+    "exactOptionalPropertyTypes": true,
+    "module": "Node16",
+    "rootDir": ".",
+    "outDir": "dist",
+    "types": ["node"]
   },
-  "typeRoots": [
-    "../backend_node_modules/node_modules/@types",
-    "../node_modules/@types"
-  ]
-  },
-  "include": [
-    "./**/*.ts",
-    "./backend-types.d.ts",
-    "./../types.d.ts"
-  ]
+  "include": ["**/*.ts", "../types.d.ts"],
+  "exclude": ["dist", "node_modules"]
 }

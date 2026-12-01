@@ -1,20 +1,21 @@
-// eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { HashRouter } from 'react-router-dom';
+import { HashRouter } from 'react-router';
 import { Provider } from 'react-redux';
 import store from './store';
 import App from './App';
-import './main.scss';
+import BrowserAccess from './components/BrowserAccess';
+import { desktopService } from './models/ddClientRequest';
+import './main.css';
 
+const mount = document.getElementById('root');
+if (!mount) throw new Error('Docketeer root element missing');
+const root = ReactDOM.createRoot(mount);
 
-
-const root = ReactDOM.createRoot(document.getElementById('root') as Element);
-
-root.render(
+const application = (
   <Provider store={store}>
     <HashRouter>
       <App />
     </HashRouter>
   </Provider>
 );
+root.render(desktopService()?.request ? application : <BrowserAccess>{application}</BrowserAccess>);

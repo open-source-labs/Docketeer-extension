@@ -1,0 +1,21 @@
+.panel {
+  min-width: 0;
+  display: grid;
+  gap: .65rem;
+  padding: .85rem;
+  border: 1px solid #677481;
+  border-radius: .45rem;
+  font-size: .9rem;
+}
+.panel h4 { font-size: .95rem; }
+.packages { list-style: none; }
+.packages li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: .75rem;
+  padding-block: .3rem;
+  overflow-wrap: anywhere;
+}
+.packages li + li { border-top: 1px solid #677481; }
+.count { color: light-dark(#435366, #c9d3de); font-variant-numeric: tabular-nums; }

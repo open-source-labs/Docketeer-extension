@@ -1,88 +1,33 @@
-import { createSlice, PayloadAction } from '@reduxjs/toolkit';
-// eslint-disable-next-line
-import { useAppDispatch } from './hooks';
-import { AlertStateType } from '../../ui-types';
-import { setPrunePrompt } from './pruneReducer';
+import { createSlice, nanoid, type PayloadAction } from '@reduxjs/toolkit';
 
-const initialState: AlertStateType = {
-  alertList: [],
-  promptList: [],
-};
+type NoticeType = 'info' | 'success' | 'warning' | 'error';
 
-const alertSlice = createSlice({
+interface Notice {
+  id: string;
+  text: string;
+  type: NoticeType;
+  expiresAt: number | null;
+}
+
+const initialState: { notice: Notice | null } = { notice: null };
+
+const alerts = createSlice({
   name: 'alerts',
   initialState,
   reducers: {
-    setAlert: (
-      state,
-      action: PayloadAction<{ alert: string | null; type: string | null }>
-    ) => {
-      state.alertList = [action.payload.alert, action.payload.type];
+    createAlert: {
+      prepare(text: string, seconds: number, type: NoticeType) {
+        return { payload: { id: nanoid(), text, type, expiresAt: seconds ? Date.now() + seconds * 1000 : null } };
+      },
+      reducer(state, { payload }: PayloadAction<Notice>) {
+        state.notice = payload;
+      },
     },
-    setPrompt: (
-      state,
-      action: PayloadAction<{
-        prompt: string | null;
-        handleAccept: (() => void) | null;
-        handleDeny: (() => void) | null;
-      }>
-    ) => {
-      if (action.payload.handleAccept === null) {
-        state.promptList = [];
-      }
-
-      state.promptList = [
-        action.payload.prompt,
-        action.payload.handleAccept,
-        action.payload.handleDeny,
-      ];
+    dismissNotice(state, { payload }: PayloadAction<string>) {
+      if (state.notice?.id === payload) state.notice = null;
     },
   },
 });
 
-export const { setAlert, setPrompt } = alertSlice.actions;
-
-let timeoutId: ReturnType<typeof setTimeout> | null = null;
-
-export const createAlert = (
-  alert: string | null,
-  time: number,
-  type: string
-) => {
-  return (useAppDispatch: (arg: PayloadAction<object>) => void) => {
-    useAppDispatch(setAlert({ alert, type }));
-    useAppDispatch(
-      // sending null to clear the prompt
-      setPrompt({ prompt: null, handleAccept: null, handleDeny: null })
-    );
-    useAppDispatch(
-      setPrunePrompt({
-        prompt: null,
-        handleSystemPrune: null,
-        handleNetworkPrune: null,
-        handleDeny: null,
-      })
-    );
-
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-
-    timeoutId = setTimeout(() => {
-      // sending null to clear the alert
-      useAppDispatch(setAlert({ alert: null, type: null }));
-    }, time * 1000);
-  };
-};
-
-export const createPrompt = (
-  prompt: string | null,
-  handleAccept: (() => void) | null,
-  handleDeny: (() => void) | null
-) => {
-  return (useAppDispatch: (arg: PayloadAction<object>) => void) => {
-    useAppDispatch(setPrompt({ prompt, handleAccept, handleDeny }));
-  };
-};
-
-export default alertSlice.reducer;
+export const { createAlert, dismissNotice } = alerts.actions;
+export default alerts.reducer;

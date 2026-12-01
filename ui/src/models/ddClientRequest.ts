@@ -1,83 +1,80 @@
-// These are needed for fetch. Otherwise the default was being set to plain text
-// These values are overwritten by whatever the user supplies using spread operator
-// {...DEFAULT_HEADERS, ...userHeaders}
-const DEFAULT_HEADERS = {
-  "Content-Type": "application/json"
-}
+import { createDockerDesktopClient } from '@docker/extension-api-client';
+import { browserRequest } from './browserSession';
+import { localEngineGuidance } from '../../../backend/contracts/engineTarget';
+import { isRecord } from '../../../backend/contracts/record';
 
-/**
- * @abstract Error to match the format the DockerDesktopClient Gives
- */
 class DdFetchError extends Error {
-  statusCode: number;
+  constructor(message: string, readonly statusCode: number) { super(message); }
+}
 
-  constructor(message: string, statusCode: number) {
-    super(message);
-    Object.setPrototypeOf(this, DdFetchError.prototype);
-    this.statusCode = statusCode;
-    Error.captureStackTrace(this, this.constructor);
+export function desktopService() {
+  try {
+    return createDockerDesktopClient()?.extension?.vm?.service;
+  } catch {
+    return undefined;
   }
 }
 
-/**
- * @abstract Wrapper function for ddClient and fetch. Tests whether the application is running in browser
- *           versus docker desktop and either will use ddClient or fetch. Returns a uniform response across
- *           either instance
- */
-export const ddClientRequest = async<T>(url: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET', body: any = {}, headers: any = {}): Promise<T> => {
-  let ddClient;
-
-  try {
-    const { createDockerDesktopClient } = await import("@docker/extension-api-client");
-    ddClient = createDockerDesktopClient();
-  } catch (error) {
-    ddClient = null;
-  }
-
-  // If we are debugging in browser, ddClient won't bind so use fetch
-  if (!ddClient || !ddClient.extension?.vm?.service?.request) {
-    console.log("Can't Bind ddClient, using Fetch");
-    const fetchOptions: RequestInit = {
-      method: method.toUpperCase(),
-    };
-    if (fetchOptions.method !== 'GET' && fetchOptions.method !== 'DELETE') {
-      fetchOptions.body = JSON.stringify(body);
-    }
-
-    fetchOptions.headers = { ...DEFAULT_HEADERS, ...headers }
-    const result = await fetch(url, fetchOptions);
-    console.log('result in ddclient', result)
-
-    // Handle error message return to format the same as ddClient error messages
-    if (!result.ok) {
-      let errorMessage;
-      console.log('Entered the matrix')
-      try {
-        const errorData = await result.json();
-        errorMessage = errorData.message || JSON.stringify(errorData);
-      } catch (err) {
-        errorMessage = result.statusText;
+// Several inventory reads can encounter one selection error at the same time.
+let targetCheck: Promise<void> | undefined;
+let lastNotice = -Infinity;
+function reportTargetConflict(service: NonNullable<ReturnType<typeof desktopService>>, error: unknown) {
+  if (!isRecord(error) || error.statusCode !== 409 || performance.now() - lastNotice < 15_000) return;
+  targetCheck ??= (async () => {
+    try {
+      const diagnostic: unknown = await service.request({ method: 'GET', url: '/api/docker/system/target', data: {}, headers: {} });
+      if (isRecord(diagnostic) && diagnostic.unsupported === true) {
+        lastNotice = performance.now();
+        createDockerDesktopClient().desktopUI.toast.error(localEngineGuidance);
       }
-      throw new DdFetchError(errorMessage, result.status);
+    } catch { /* Preserve the original operation error if diagnostics are unavailable. */ }
+  })().finally(() => { targetCheck = undefined; });
+}
+
+export async function ddClientRequest(
+  url: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 'GET', body: unknown = {},
+  headers: Record<string, string> = {}, signal?: AbortSignal,
+): Promise<unknown> {
+  const service = desktopService();
+  signal?.throwIfAborted();
+  if (service?.request) {
+    try { return await service.request({ method, url, data: body, headers }); }
+    catch (error) {
+      if (url.startsWith('/api/docker/')) reportTargetConflict(service, error);
+      throw error;
     }
-
-    return result.json().catch(err=>'no json') as Promise<T>;
   }
 
-  // If we are running as docker desktop extension, above is skipped and just routed to ddClient
-  return ddClient.extension.vm.service.request({method, url, data:body, headers}) as Promise<T>;
-};
-
-/**
- * @abstract Encodes an object into uri string ie.
- *           {containers: docketeer, uptime: 5 min -> containers=docketeer&uptime=5%20min
- * @param dict key value pair used to construct query.
- * @returns {string} Encoded string for a uri query
- */
-export const encodeQuery = (dict: { [key: string]: string }): string => {
-  let query = '';
-  for (let key in dict) {
-    query += `${key}=${encodeURIComponent(dict[key])}&`
+  const result = await browserRequest(url, {
+    method, signal, headers: { 'Content-Type': 'application/json', ...headers },
+    ...(method !== 'GET' && method !== 'DELETE' && { body: JSON.stringify(body) }),
+  });
+  if (!result.ok) {
+    let message = result.statusText;
+    try {
+      const error: unknown = await result.json();
+      if (typeof error === 'string') message = error;
+      else if (isRecord(error)) {
+        if (typeof error.message === 'string') message = error.message;
+        else if (typeof error.error === 'string') message = error.error;
+      }
+    } catch { /* The HTTP status also identifies a non-JSON error. */ }
+    throw new DdFetchError(message, result.status);
   }
-  return query.slice(0, -1);
+  if (result.headers?.get('Content-Type')?.split(';')[0] === 'application/json') return result.json();
+  // Older services return empty or text acknowledgements for successful writes.
+  return result.json().catch(() => 'no json');
+}
+
+// A resource must occupy exactly one URL segment in both transports.
+export function resourceSegment(value: string): string {
+  if (typeof value !== 'string' || !value || value === '.' || value === '..') {
+    throw new Error('Invalid resource identifier');
+  }
+  return encodeURIComponent(value);
+}
+
+// Mutation callers need an acknowledgement even for endpoints whose success body is empty.
+export async function acknowledged(operation: () => Promise<unknown>): Promise<boolean> {
+  try { await operation(); return true; } catch { return false; }
 }

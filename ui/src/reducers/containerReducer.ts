@@ -1,15 +1,22 @@
+import type { ContainerPS } from '../../../types';
 import { PayloadAction, createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import {
-  ContainerStateType,
-} from '../../ui-types';
-import Client from '../models/Client';
-import { ContainerPS } from '../../../types';
+import { ContainerService } from '../models/docker/ContainerService';
 
-const initialState: ContainerStateType = {
+
+type InventoryStatus = 'ready' | 'unavailable';
+
+interface ContainerState {
+  runningList: ContainerPS[];
+  stoppedList: ContainerPS[];
+  runningRequest?: string;
+  stoppedRequest?: string;
+  runningStatus?: InventoryStatus;
+  stoppedStatus?: InventoryStatus;
+}
+
+const initialState: ContainerState = {
   runningList: [],
   stoppedList: [],
-  networkList: [],
-  errorModalOn: false,
 };
 
 /**
@@ -17,20 +24,12 @@ const initialState: ContainerStateType = {
  */
 export const fetchRunningContainers = createAsyncThunk(
   'containers/fetchRunningContainers',
-  async () => {
-    const result: ContainerPS[] = await Client.ContainerService.getRunningContainers();
-    console.log("result", result)
-    console.log("type of result", typeof result)
-    return result;
-  }
+  (_, { signal }) => ContainerService.getRunningContainers(signal)
 )
 
 export const fetchStoppedContainers = createAsyncThunk(
   'containers/fetchStoppedContainers',
-  async () => {
-    const result: ContainerPS[] = await Client.ContainerService.getStoppedContainers();
-    return result;
-  }
+  (_, { signal }) => ContainerService.getStoppedContainers(signal)
 )
 
 export const containerSlice = createSlice({
@@ -38,41 +37,47 @@ export const containerSlice = createSlice({
   initialState,
   reducers: { 
     removeContainer: (state, action: PayloadAction<string>) => {
+      delete state.stoppedRequest;
       state.stoppedList = state.stoppedList.filter((container) => container.ID !== action.payload);
-    },
-    displayErrorModal: (state, action: PayloadAction<boolean>) => {
-      state.errorModalOn = action.payload;
     },
   },
   extraReducers(builder) {
     builder
-      .addCase(
-        fetchRunningContainers.fulfilled, (state, action) => {
-          state.runningList = action.payload;
-        }
-    )
-      .addCase(
-        fetchStoppedContainers.fulfilled, (state, action) => {
-          state.stoppedList = action.payload;
-      }
-    )
-      .addCase(
-        fetchRunningContainers.rejected, (state, action) => {
-          state.errorModalOn = true;
-       }
-     ) 
+      .addCase(fetchRunningContainers.pending, (state, action) => {
+        state.runningRequest = action.meta.requestId;
+      })
+      .addCase(fetchRunningContainers.fulfilled, (state, action) => {
+        if (state.runningRequest !== action.meta.requestId) return;
+        state.runningList = action.payload;
+        delete state.runningRequest;
+        state.runningStatus = 'ready';
+      })
+      .addCase(fetchRunningContainers.rejected, (state, action) => {
+        if (state.runningRequest !== action.meta.requestId) return;
+        delete state.runningRequest;
+        if (!action.meta.aborted) state.runningStatus = 'unavailable';
+      })
+      .addCase(fetchStoppedContainers.pending, (state, action) => {
+        state.stoppedRequest = action.meta.requestId;
+      })
+      .addCase(fetchStoppedContainers.fulfilled, (state, action) => {
+        if (state.stoppedRequest !== action.meta.requestId) return;
+        state.stoppedList = action.payload;
+        delete state.stoppedRequest;
+        state.stoppedStatus = 'ready';
+      })
+      .addCase(fetchStoppedContainers.rejected, (state, action) => {
+        if (state.stoppedRequest !== action.meta.requestId) return;
+        delete state.stoppedRequest;
+        if (!action.meta.aborted) state.stoppedStatus = 'unavailable';
+      });
   },
 
 }
 );
 
 export const {
-  // stopRunningContainer,
-  // runStoppedContainer,
   removeContainer,
-  displayErrorModal,
 } = containerSlice.actions;
 
 export default containerSlice.reducer;
-
-

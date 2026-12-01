@@ -1,9 +1,12 @@
-import { PayloadAction, createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import { LogsStateType, ContainerLogsType } from '../../ui-types';
-import Client from '../models/Client';
-import { LogObject } from '../../../types';
+import type { LogObject } from '../../../types';
+import { PayloadAction, createSlice } from '@reduxjs/toolkit';
 
-const initialState: LogsStateType = {
+interface LogState {
+  containerLogs: Record<'stdout' | 'stderr', LogObject[]>;
+  searchWord: string;
+}
+
+const initialState: LogState = {
   containerLogs: {
     stdout: [],
     stderr: [],
@@ -12,11 +15,11 @@ const initialState: LogsStateType = {
 };
 
 
-export const logSlice = createSlice({
+const logSlice = createSlice({
   name: 'logs',
   initialState,
   reducers: {
-    setLogs: (state, action: PayloadAction<{[key:string]: LogObject[]}>) => {
+    setLogs: (state, action: PayloadAction<LogState['containerLogs']>) => {
       state.containerLogs = action.payload;
     },
     setSearchWord: (state, action: PayloadAction<string>) => {

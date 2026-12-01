@@ -1,80 +1,35 @@
-import { ddClientRequest, encodeQuery } from "../ddClientRequest";
-import { NetworkAndContainer, NetworkType } from "../../../../types";
+import { inventory, isNetworkMembership } from '../../../../backend/contracts/dockerInventory';
+import { acknowledged, resourceSegment, ddClientRequest } from '../ddClientRequest';
+
 export const NetworkService = {
-  async getNetworks(): Promise<NetworkType[]>{
-    return await ddClientRequest('/api/docker/network');
+  createNetwork(networkName: string) {
+    return acknowledged(() => ddClientRequest('/api/docker/network', 'POST', { networkName }));
   },
 
-  async createNetwork(networkName: string): Promise<boolean>{
-    try {
-      await ddClientRequest('/api/docker/network', 'POST', { networkName });
-      return true;
-    } catch (error) {
-      console.error(error);
-      return false;
-    }
+  async getAllContainersOnAllNetworks(signal?: AbortSignal) {
+    return inventory(await ddClientRequest('/api/docker/network/container', 'GET', {}, {}, signal), isNetworkMembership);
   },
 
-  async getAllContainersOnAllNetworks(): Promise<NetworkAndContainer[]>{
-    try {
-      const data: NetworkAndContainer[] = await ddClientRequest('/api/docker/network/container');
-      return data;
-    } catch (error) {
-      console.error('Couldn\'t fetch all containers on all networks:', error);
-      return [];
-    }
+  connectContainerToNetwork(networkName: string, containerName: string) {
+    return acknowledged(() => ddClientRequest('/api/docker/network/container', 'POST', { networkName, containerName }));
   },
 
-  async connectContainerToNetwork(networkId: string, containerId: string): Promise<boolean>{
-    try {
-      await ddClientRequest('/api/docker/network/container', 'POST', {networkName: networkId, containerName: containerId})
-      return true;
-    } catch (error) {
-      console.error(error);
-      return false;
-    }
+  disconnectContainerFromNetwork(networkName: string, containerName: string) {
+    const query = new URLSearchParams({ networkName, containerName });
+    return acknowledged(() => ddClientRequest('/api/docker/network/removeContainer?' + query, 'DELETE'));
   },
 
-  async disconnectContainerFromNetwork(networkId: string, containerId: string): Promise<boolean> {
-    try {
-      await ddClientRequest(`/api/docker/network/${networkId}/container/${containerId}`, 'DELETE');
-      return true;
-    } catch (error) {
-      console.error(error);
-      return false;
-    }
+  pruneNetwork() {
+    return acknowledged(() => ddClientRequest('/api/docker/network/prune', 'DELETE'));
   },
 
-
-  async pruneNetwork(): Promise<boolean>{
-    try {
-      await ddClientRequest('/api/docker/network/prune', 'DELETE');
-      return true;
-    } catch (error) {
-      console.error(error);
-      return false;
-    }
+  deleteNetwork(idOrName: string) {
+    return acknowledged(() => ddClientRequest('/api/docker/network/resource/' + resourceSegment(idOrName), 'DELETE'));
   },
-
-  async deleteNetwork(idOrName: string): Promise<boolean>{
-    try {
-      await ddClientRequest(`/api/docker/network/${idOrName}`, 'DELETE');
-      return true;
-    } catch (error) {
-      console.error(error);
-      return false;
-    }
-  }
-}
+};
 
 export const SystemService = {
-  async pruneSystem(): Promise<boolean>{
-    try {
-      await ddClientRequest('/api/docker/system/prune', 'DELETE');
-      return true;
-    } catch (error) {
-      console.error(error);
-      return false;
-    }
-  }
-}
+  pruneSystem() {
+    return acknowledged(() => ddClientRequest('/api/docker/system/prune', 'DELETE'));
+  },
+};

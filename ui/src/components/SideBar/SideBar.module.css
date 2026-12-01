@@ -1,0 +1,64 @@
+.SideBar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  text-align: center;
+  position: fixed;
+  right: 5%;
+  top: 100%;
+  max-height: 80vh;
+  overflow: auto;
+  border: 2px solid white;
+  background-color: var(--background-base);
+  border-radius: 7px;
+  gap:0;
+}
+
+.primaryPages { display: none; }
+@media (max-width: 800px) {
+  .primaryPages { display: block; }
+}
+
+.navButton,
+.active {
+  display:flex;
+  align-items: stretch;
+  justify-content:center;
+  width: 100%;
+  padding: 0.5rem 1rem;
+  text-decoration: none;
+  color: var(--light-base);
+  cursor: pointer;
+  border-color: #2351d1;
+  &:hover {
+
+    color: rgba(154, 180, 251);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--light-base);
+    outline-offset: 2px;
+  }
+}
+
+.active {
+  color: whitesmoke;
+  background-color: #123458;
+  border-radius: 7px;
+
+}
+button.navButton {
+  background: transparent;
+  border: 0;
+  font: inherit;
+}
+.SideBar { right: 0; width: min(15rem,calc(100vw - 2rem)); padding: .35rem; border: 1px solid #75828e; border-radius: .65rem; background: var(--card-surface); box-shadow: 0 .75rem 2rem #0005; }
+.SideBar :is(a,button) { justify-content: flex-start; text-align: start; padding: .55rem .75rem; color: var(--surface-text); font-size: .9rem; border-radius: .4rem; }
+.SideBar :is(a,button):hover { background: light-dark(#e3edf8, #344452); }
+
+.SideBar .starfield {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+  margin-top: .3rem; padding: .8rem .75rem .55rem; border-top: 1px solid #52606d;
+  font: inherit; font-size: 1rem; color: var(--surface-text); cursor: pointer;
+}

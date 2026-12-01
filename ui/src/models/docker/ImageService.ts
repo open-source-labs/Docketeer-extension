@@ -1,109 +1,74 @@
-import { ddClientRequest } from '../ddClientRequest';
-import { ImageType } from '../../../../types';
-import { ScanReturn, MongoData } from '../../../ui-types';
+import { acknowledged, resourceSegment, ddClientRequest } from '../ddClientRequest';
+import type { ImageType, ScanObject } from '../../../../types';
+import { inventory, isImage } from '../../../../backend/contracts/dockerInventory';
+import { isRecord } from '../../../../backend/contracts/record';
+import { validCounts, isScanResult } from '../../../../backend/contracts/scan';
+
+export function imageScanTarget(scanName: string | undefined, id: string) {
+  return scanName && !scanName.includes('<none>') ? scanName : id;
+}
+
+// The chart needs per-image counts and an explicit coverage decision for each saved batch.
+export interface HistoryScan {
+  id: string;
+  timeStamp: string;
+  comparable: boolean;
+  failedImages?: {name:string;reason?:string}[];
+  imagesList: { ScanName: string; coverage?: string; Vulnerabilities: ScanObject }[];
+}
 
 export const ImageService = {
-	async getImages(): Promise<ImageType[]> {
-		const images = await ddClientRequest<ImageType[]>(`/api/docker/image`);
-		return images;
-	},
+  async getImages(signal?: AbortSignal) {
+    return inventory(await ddClientRequest('/api/docker/image', 'GET', {}, {}, signal), isImage);
+  },
 
-	async runImage(
-		imageName: string,
-		imageTag: string,
-		containerName: string = imageName
-	): Promise<boolean> {
-		try {
-			await ddClientRequest('/api/docker/image/run', 'POST', {
-				imageName,
-				tag: imageTag,
-				containerName,
-			});
-			return true;
-		} catch (error) {
-			console.error(`Failed to start container from: ${imageName}`);
-			return false;
-		}
-	},
+  runImage(imageName: string, imageTag: string, containerName = imageName.slice(imageName.lastIndexOf('/') + 1)) {
+    return acknowledged(() => ddClientRequest('/api/docker/image/run', 'POST', { imageName, tag: imageTag, containerName, detached: true }));
+  },
 
-	async removeImage(imageId: string): Promise<boolean> {
-		try {
-			await ddClientRequest(`/api/docker/image/${imageId}`, 'DELETE');
-			return true;
-		} catch (error) {
-			console.error(`Failed to remove image by ID: ${imageId}`);
-			return false;
-		}
-	},
+  removeImage(id: string) {
+    return acknowledged(() => ddClientRequest('/api/docker/image/' + resourceSegment(id), 'DELETE'));
+  },
 
-	async getScan(scanName: string, timeStamp: string): Promise<ScanReturn> {
-		try {
-			const scan: ScanReturn = await ddClientRequest(
-				'/api/docker/image/scan',
-				'POST',
-				{
-					scanName,
-					timeStamp,
-				}
-			);
-			return scan;
-		} catch (error) {
-			console.error(`Failed to Scan the image vulnerability for ${scanName}`);
-			return;
-		}
-	},
+  async scan(scanName: string, timeStamp: string, rescan: boolean, signal: AbortSignal, imageId: string) {
+    const result = await ddClientRequest(rescan ? '/api/docker/image/rescan' : '/api/docker/image/scan',
+      'POST', { scanName, timeStamp, imageId, disclosure:'osv-package-metadata' }, {}, signal);
+    if (!isScanResult(result)) throw new Error('Invalid scan result');
+    return result;
+  },
 
-	async getRescan(scanName: string, timeStamp: string): Promise<ScanReturn> {
-		try {
-			const scan: ScanReturn = await ddClientRequest(
-				'/api/docker/image/rescan',
-				'POST',
-				{
-					scanName,
-					timeStamp,
-				}
-			);
-			return scan;
-		} catch (error) {
-			console.error(`Failed to Scan the image vulnerability for ${scanName}`);
-			return;
-		}
-	},
+  async saveScan(imagesList: ImageType[], timeStamp: string, signal: AbortSignal, failureReason?: (image:ImageType)=>string|undefined) {
+    const failedImages = imagesList.filter(image => !image.Vulnerabilities).map(image => ({ ID:image.ID, ScanName:image.ScanName, reason:failureReason?.(image) || undefined }));
+    const records = imagesList.filter(image => image.Vulnerabilities).map(({ID, ScanName, scanId, provenance, Vulnerabilities, Everything}) => ({
+      ID, ScanName, scanId, provenance, Vulnerabilities, findings: Object.values(Everything ?? {}).flat(),
+    }));
+    const result = await ddClientRequest('/api/docker/image/savescan', 'POST',
+      { imagesList: records, timeStamp, ...(failedImages.length ? { failedImages } : {}) }, {}, signal);
+    if (!isRecord(result) || typeof result.saved !== 'boolean') throw new Error('Invalid scan save response');
+    return { saved: result.saved };
+  },
 
-	async openLink(link: string): Promise<void> {
-		try {
-			await ddClientRequest('/api/docker/image/openlink', 'POST', {
-				link,
-			});
-		} catch (error) {
-			console.error(`Failed to send ${link}`);
-			return;
-		}
-	},
-
-	async saveScan(
-		imagesList: ImageType[],
-		time: string,
-		userIP: string
-	): Promise<{ printSavedScan: object; saved: boolean }> {
-		try {
-			const saveList: {
-				printSavedScan: object;
-				saved: boolean;
-			} = await ddClientRequest('/api/docker/image/savescan', 'POST', {
-				userIP,
-				imagesList,
-				timeStamp: time,
-			});
-			return saveList;
-		} catch (error) {
-			console.error(`Failed to save scan!`, error);
-			return;
-		}
-	},
-
-	async getHistory(): Promise<MongoData[]> {
-		const images: MongoData[] = await ddClientRequest(`/api/docker/image/history`);
-		return images;
-	},
+  async getHistory(signal: AbortSignal, before?: string) {
+    const url = '/api/docker/image/history/osv/summary' + (before ? '?before=' + encodeURIComponent(before) : '');
+    const page = await ddClientRequest(url, 'GET', {}, {}, signal);
+    if (!isRecord(page) || !Array.isArray(page.records) ||
+        (page.next !== null && typeof page.next !== 'string')) throw new Error('Invalid scan history');
+    const records: HistoryScan[] = page.records.map((row: unknown) => {
+      if (!isRecord(row) || typeof row._id !== 'string' || typeof row.timeStamp !== 'string' ||
+          typeof row.comparable !== 'boolean' || !Array.isArray(row.imagesList)) throw new Error('Invalid history entry');
+      const imagesList = row.imagesList.map((image: unknown) => {
+        if (!isRecord(image) || typeof image.ID !== 'string' || !image.ID ||
+            (image.ScanName != null && typeof image.ScanName !== 'string') ||
+            !validCounts(image.Vulnerabilities)) throw new Error('Invalid history image');
+        return { coverage: typeof image.coverage === 'string' ? image.coverage : undefined, ScanName: imageScanTarget(image.ScanName ?? undefined, image.ID), Vulnerabilities: image.Vulnerabilities };
+      });
+      if (row.failedImages != null && !Array.isArray(row.failedImages)) throw new Error('Invalid failed images');
+      const failedImages = (row.failedImages ?? []).map((image: unknown) => {
+        if (!isRecord(image) || typeof image.ID !== 'string') throw new Error('Invalid failed image');
+        return {name:imageScanTarget(typeof image.ScanName === 'string' ? image.ScanName : undefined, image.ID), reason:typeof image.reason === 'string' ? image.reason : undefined};
+      });
+      return { id: 'record:' + row._id, timeStamp: row.timeStamp, imagesList, failedImages, comparable: row.comparable };
+    });
+    return { records, next: page.next };
+  },
 };

@@ -1,38 +1,16 @@
-import { Router, Request, Response, NextFunction } from 'express';
-import volumeController from '../../controllers/docker/volumesController';
+import { Router } from 'express';
+import { commandInput, resourceName } from '../../commandInput';
+import { listContainers, listVolumes } from '../../controllers/docker/inventory';
+import { engineRequest } from '../../controllers/docker/engine';
+
 const router = Router();
-
-/**
- * @abstract
- * @todo
- * @param
- * @returns
- */
-router.get('/', volumeController.getVolumes, (req, res) => {
-  return res.status(200).json(res.locals.volumes);
+router.get('/', commandInput(), async (_req, res) => res.json(await listVolumes(res)));
+router.get<{ id: string }>('/:id/containers', commandInput({ params: { id: resourceName } }), async (req, res) => {
+  res.json(await listContainers(res, 'volume', req.params.id));
 });
-
-/**
- * @abstract
- * @todo
- * @param
- * @returns
- */
-router.get('/:id/containers', volumeController.getContainersOnVolume, (req, res) => {
-  return res.status(200).json(res.locals.containers);
+router.delete<{ id: string }>('/:id', commandInput({ params: { id: resourceName } }), async (req, res) => {
+  await engineRequest(res, 'DELETE', '/volumes/' + encodeURIComponent(req.params.id), [204]);
+  res.sendStatus(204);
 });
-
-/**
- * @abstract
- * @todo
- * @param 
- * @returns
- */
-router.post('/remove');
-
-
-router.delete('/:id', volumeController.removeVolume, (req, res) => {
-  return res.sendStatus(204);
-})
 
 export default router;

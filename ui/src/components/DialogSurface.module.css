@@ -1,0 +1,54 @@
+.surface {
+  color: var(--surface-text);
+  background: var(--card-surface);
+  border: 1px solid #768290;
+  border-radius: .75rem;
+  box-shadow: 0 1rem 3rem #0006;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: calc(100dvh - 2rem);
+}
+.centered {
+  composes: surface;
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: min(34rem, calc(100% - 2rem));
+}
+.header {
+  display: flex; align-items: center; gap: .75rem;
+  padding: 1rem 1.25rem; border-bottom: 1px solid #677481;
+}
+.header h2 { flex: 1; font-size: 1.15rem; min-width: 0; }
+.action {
+  color: var(--surface-text); padding: .45rem .8rem; border: 1px solid #8996a4;
+  background: transparent; border-radius: .4rem; font-size: .9rem; font-weight: 600;
+}
+.iconAction {
+  composes: action;
+  display: inline-grid; place-items: center; flex: none;
+  width: 2.5rem; height: 2.5rem; padding: 0; line-height: 1;
+}
+.action:hover { background: var(--control-hover); }
+.primary { composes: action; color: white; background: #163b60; }
+.surface :focus-visible { outline: 2px solid light-dark(#235986, #94c2ed); outline-offset: 2px; }
+.action:disabled { background: transparent; border-style: dashed; color: light-dark(#435366, #c2c9d4); cursor: default; }
+.primary:enabled:hover { background: #265782; }
+.close {
+  padding: 0; flex: none;
+  display: grid; place-items: center; width: 2.5rem; height: 2.5rem;
+  border: 1px solid #647484; border-radius: .6rem; background: transparent; color: light-dark(#435366, #c5d1dd);
+}
+.close:enabled:hover, .close:focus-visible { background: light-dark(#e3edf8, #33414e); color: light-dark(#182638, white); }
+.close:disabled { opacity: .6; cursor: default; }
+.destructive { composes: action; }
+.destructive:enabled { color: #fff; background: #963345; border-color: #d98391; }
+.destructive:enabled:hover { background: #ac3a4e; }
+.destructive:enabled:active { background: #792939; }
+
+.remove { composes: action; }
+.remove:enabled { color: light-dark(#943149, #ffbbc6); background: transparent; border-color: #ce8290; }
+.remove:enabled:hover { background: light-dark(#fbe8eb, #432831); }
+.remove:enabled:active { background: light-dark(#f6d7df, #512a35); }

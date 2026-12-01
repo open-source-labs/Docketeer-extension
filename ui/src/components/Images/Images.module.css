@@ -1,0 +1,44 @@
+.ImagesContainer { composes: page from '../Page.module.css'; }
+.ImagesContainer h1 { font-size: clamp(1.6rem, 3vw, 2.2rem); }
+.ImagesContainer h2 { font-size: 1.2rem; }
+.panel {
+  --scan-bar-height: .5rem;
+  display: grid; gap: .75rem; min-width: 0;
+  padding: clamp(1rem, 2vw, 1.5rem); border: 1px solid #75828e;
+  border-radius: .75rem; background: var(--page-background);
+}
+.panel > p { max-width: 90ch; color: var(--secondary-text); }
+.info, .info button { display: inline-flex; align-items: center; justify-content: center; }
+.info button { width: 2rem; height: 2rem; padding: 0; border: 0; background: transparent; color: var(--accent-text); border-radius: 50%; }
+.info svg { flex: none; width: 1.15rem; height: 1.15rem; }
+.progressHeader, .inventoryHeading {
+  display: flex; flex-wrap: wrap; justify-content: space-between;
+  align-items: baseline; gap: .25rem 1rem;
+}
+.progressHeader h2 { font-size: 1rem; flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.activeImages { font-size: .9rem; font-weight: 400; color: var(--secondary-text); }
+.inventoryHeading span, .counts { font-size: .9rem; }
+.counts { color: var(--secondary-text); }
+@media (max-width: 36rem) { .counts { flex-basis: 100%; } }
+.panel progress { width: 100%; height: var(--scan-bar-height); appearance: none; overflow: hidden; border: 0; border-radius: 1rem; background: var(--secondary-button); color: var(--accent-text); }
+.historyActions { display: inline-flex; align-items: center; gap: .25rem; max-width: 100%; }
+.panel progress::-webkit-progress-bar { background: var(--secondary-button); }
+.panel progress::-webkit-progress-value { background: var(--accent-text); }
+.panel progress::-moz-progress-bar { background: var(--accent-text); }
+.buttonDiv { display: flex; gap: .5rem; flex-wrap: wrap; }
+.button {
+  padding: .5rem .85rem; border: 1px solid #7995b0; border-radius: .4rem;
+  background: #163b60; color: white; font-size: .9rem; font-weight: 600;
+}
+.button:enabled:hover { background: #265782; }
+.button:disabled { background: transparent; color: var(--secondary-text); border-style: dashed; cursor: default; }
+.ImagesCardsView {
+  display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch;
+}
+@media (max-width: 52rem) { .ImagesCardsView { grid-template-columns: minmax(0, 1fr); } }
+
+@media (prefers-color-scheme: light) {
+  .panel :focus-visible { outline-color: #235987; }
+}
+
+@media (max-width: 32rem) { .inventoryHeading span { flex-basis: 100%; min-height: 1.45em; } }

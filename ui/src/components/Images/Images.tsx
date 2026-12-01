@@ -1,40 +1,63 @@
-import React, { SetStateAction, useCallback, useContext, useEffect, useState } from 'react';
+import { addCounts, emptyCounts } from '../../models/scans/severityCounts';
+import React, { useEffect, useState, useRef } from 'react';
 import { useAppSelector, useAppDispatch } from '../../reducers/hooks';
-import { createAlert, createPrompt } from '../../reducers/alertReducer';
-import styles from './Images.module.scss';
+import { requestConfirmation } from '../../reducers/confirmationReducer';
+import styles from './Images.module.css';
 import { ImageType } from '../../../../types';
-import { ImagesStateType, ModifiedObject } from '../../../ui-types';
+import { useStore } from 'react-redux';
+import type { RootState } from '../../store';
 import {
 	fetchImages,
-	deleteImage,
-	updateIsSaved,
+	markSaved,
+	resetImageProperties,
+	sameScanBatch,
 } from '../../reducers/imageReducer';
-import Client from '../../models/Client';
+import { imageScanTarget, ImageService } from '../../models/docker/ImageService';
+import { scanKey, useScanQueue } from './useScanQueue';
 import ImageCard from '../ImageCard/ImageCard';
 import ImagesSummary from '../ImagesSummary/ImagesSummary';
-import CompareModal from './CompareModal/CompareModal';
-import { resetImageProperties } from '../../reducers/imageReducer';
-import { ToastContainer, toast } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-import { Tooltip, IconButton } from '@mui/material';
-import InfoIcon from '@mui/icons-material/Info';
-import Zoom from '@mui/material/Zoom';
+import { createAlert } from '../../reducers/alertReducer';
 import CircularProgress from '@mui/material/CircularProgress';
 import Box from '@mui/material/Box';
-import Switch, { switchClasses } from '@mui/joy/Switch';
-import { Theme } from '@mui/joy';
+import Tooltip from '@mui/material/Tooltip';
+import ClickAwayListener from '@mui/material/ClickAwayListener';
+import InfoIcon from '../InfoIcon';
 
 /**
  * @module | Images.tsx
  * @description | Provides ability to pull images from DockerHub image repository, run images, and remove images
  **/
 
+const OsvHistory=React.lazy(()=>import('./OsvHistory'));
+const CompareModal = React.lazy(() => import('./CompareModal/CompareModal'));
+
+function ScanInfo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <ClickAwayListener onClickAway={() => setOpen(false)}>
+      <span className={styles.info}>
+        <Tooltip describeChild arrow placement="bottom-start" open={open}
+          onOpen={() => setOpen(true)} onClose={() => setOpen(false)}
+          disableTouchListener
+          slotProps={{ tooltip: { sx: { fontSize: '0.875rem', lineHeight: 1.5, padding: '0.65rem 0.85rem' } } }}
+          title={<span>Docketeer discovers components locally. Online scanning sends package names, ecosystems and versions to Google’s OSV service.
+            Private package names may be included. Native binaries such as BusyBox and CPython can go undetected.</span>}>
+          <button type="button" aria-label="About online scanning" aria-expanded={open}
+            onClick={() => setOpen(true)}><InfoIcon /></button>
+        </Tooltip>
+      </span>
+    </ClickAwayListener>
+  );
+}
+
 const Images = (): React.JSX.Element => {
-	const [scanDone, setScanDone] = useState<boolean>(false);
-	const [reset, setReset] = useState<boolean>(false);
-	const [isHovered, setIsHovered] = useState<string>('');
-	const [compareModal, setCompareModal] = useState<boolean>(false);
-	const [highContrast, setHighContrast] = useState<boolean>(false);
+  const [generation, setGeneration] = useState(0);
+  const [openingHistory, openHistory] = React.useTransition();
+  const [scanAll, setScanAll] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const save = useRef<AbortController | null>(null);
+  const store = useStore<RootState>();
+	const [compareModal, setCompareModal] = useState(false);
 
 	const dispatch = useAppDispatch();
 
@@ -44,261 +67,141 @@ const Images = (): React.JSX.Element => {
   );
 	const time: string = useAppSelector((state) => state.images.timeStamp);
 	const isSavedState: boolean = useAppSelector((state) => state.images.isSaved);
-	const totalVul: number = useAppSelector((state) => state.images.totalVul);
+  const loaded = useAppSelector(state => state.images.loaded);
+  const [inventoryError, setInventoryError] = useState(false);
+  const queue = useScanQueue(imagesList, scanAll);
+  const progress = queue.counts;
+  const scanningImages = imagesList
+    .filter(image => queue.statuses.get(scanKey(image)) === 'Scanning')
+    .map(image => imageScanTarget(image.ScanName, image.ID));
+  const scanDone = imagesList.length > 0 && progress.Waiting === 0 && progress.Scanning === 0;
+  const counts = emptyCounts();
+  const totalVul = imagesList.reduce((sum, image) => sum + addCounts(counts, image.Vulnerabilities), 0);
 
-	// If imagesList is not populated, send a dispatch that will fetch the list of docker images from the backend
-	useEffect(() => {
-		if (!imagesList.length || reset) {
-			dispatch(fetchImages());
-		}
-	}, []);
+  useEffect(() => {
+    if (store.getState().images.imagesList.length) return;
+    const request = dispatch(fetchImages());
+    let active = true;
+    request.unwrap().catch(() => { if (active) setInventoryError(true); });
+    return () => { active = false; request.abort(); };
+  }, [dispatch, store]);
+  useEffect(() => () => save.current?.abort(), []);
 
-	const runImage = async (image: ImageType) => {
-		const success = await Client.ImageService.runImage(
-			image.Repository,
-			image.Tag
-		);
-		if (success) dispatch(fetchImages());
-	};
+  const confirmImage = ({ ID, Repository, Tag }: ImageType, action: 'run' | 'remove') => {
+    dispatch(requestConfirmation({ kind: 'image', action, id: ID, repository: Repository, tag: Tag }));
+  };
 
-	const removeImage = async (imageId: string) => {
-		const success = await Client.ImageService.removeImage(imageId);
-		if (success) {
-			dispatch(deleteImage(imageId));
-		}
-	};
+  const saveScanHandler = async () => {
+    if (!scanDone || !progress.Finished || isSavedState || save.current) return;
+    const controller = new AbortController();
+    save.current = controller;
+    setSaving(true);
+    try {
+      const result = await ImageService.saveScan(imagesList, time, controller.signal, queue.failureReason);
+      if (result?.saved !== true) throw new Error();
+      if (!controller.signal.aborted) {
+        if (sameScanBatch(imagesList, store.getState().images.imagesList)) dispatch(markSaved());
+        dispatch(createAlert(progress.Failed ? 'Partial scan saved.' : 'Scan saved.', 3, 'success'));
+      }
+    } catch {
+      if (!controller.signal.aborted) dispatch(createAlert('Could not confirm that the scan was saved. Check scan history before retrying.', 5, 'error'));
+    } finally {
+      save.current = null;
+      if (!controller.signal.aborted) setSaving(false);
+    }
+  };
 
-  // Asks users to confirm they want to Run image when run button is clicked on image card on the UI 'Images' tab
-	const runImageAlert = (imgObj: ImageType) => {
-		dispatch(
-			createPrompt(
-				`Are you sure you want to run ${imgObj.Repository}?`,
-				() => {
-					runImage(imgObj);
-					dispatch(
-						createAlert(`Running ${imgObj.Repository}...`, 2, 'success')
-					);
-				},
-				() => {
-					dispatch(
-						createAlert(
-							`The request to run ${imgObj.Repository} has been cancelled.`,
-							2,
-							'warning'
-						)
-					);
-				}
-			)
-		);
-	};
-
-  // Asks users to confirm they want to delete image when delete button is clicked on image card on the UI 'Images' tab
-	const removeImageAlert = (imgObj: ImageType) => {
-		dispatch(
-			createPrompt(
-				`Are you sure you want to remove ${imgObj.Repository}?`,
-				() => {
-					removeImage(imgObj.ID);
-					dispatch(
-						createAlert(`Removing ${imgObj.Repository}...`, 2, 'success')
-					);
-				},
-				() => {
-					dispatch(
-						createAlert(
-							`The request to remove ${imgObj.Repository} has been cancelled.`,
-							2,
-							'warning'
-						)
-					);
-				}
-			)
-		);
-	};
-
-  // Saves scan of images to MongoDB
-	const saveScanHandler = async () => {
-		// get UserIP --> IPv4
-		const response = await fetch('https://api.ipify.org?format=json');
-		const data = await response.json();
-		const userIP = data.ip;
-
-		const success: { printSavedScan: object; saved: boolean } =
-			await Client.ImageService.saveScan(imagesList, time, userIP);
-
-		// update save button state in Redux
-		const isSaved: boolean = success.saved;
-		dispatch(updateIsSaved({ isSaved }));
-	};
-
-	let renderedImages: React.JSX.Element[] = imagesList.map((imageObj, i) => (
+	const renderedImages: React.JSX.Element[] = imagesList.map((imageObj) => (
 		<ImageCard
-			removeImageAlert={removeImageAlert}
-			runImageAlert={runImageAlert}
-			key={i}
-			index={i} // 1
-			imgObj={imageObj} //current image in the imagesList
-			reset={reset}
-			setReset={setReset}
-			isHovered={isHovered}
-			highContrast={highContrast}
+			removeImageAlert={image => confirmImage(image, 'remove')}
+			key={JSON.stringify([imageObj.ID, imageObj.ScanName, generation])}
+			imgObj={imageObj}
+			reset={generation > 0}
+      scanAll={scanAll}
+      onlineAllowed={scanAll}
+			status={queue.statuses.get(scanKey(imageObj))!}
+      enqueue={queue.enqueue}
+      onFailed={queue.fail}
+      onRetry={queue.retry}
 		/>
 	));
 
 	return (
-    <div className={styles.ImagesContainer}>
-      <h2 className={styles.VulnerabilitiesTitle}>
-        <div style={{ position: 'relative', display: 'inline-block' }}>
-          <span>VULNERABILITY </span>
-          <Tooltip
-            title='Hover or Click for Severity Filter!'
-            placement='right-end'
-            arrow
-            TransitionComponent={Zoom}>
-            <IconButton style={{ position: 'absolute', top: '-10px', left: '-35px' }}>
-              <InfoIcon />
-            </IconButton>
-          </Tooltip>
-        </div>{' '}
-        {totalVul !== 0 && <span style={{ color: '#94c2ed' }}>{`- Total: ${totalVul}`}</span>}
-      </h2>
-      {/* VULNERABILITY SUMMARY INFO */}
-      <div>
-        <ImagesSummary
-          setScanDone={setScanDone}
-          reset={reset}
-          isHovered={isHovered}
-          setIsHovered={setIsHovered}
-          highContrast={highContrast}
-        />
-      </div>
-      <div className={styles['button-toggle-container']}>
+    <main className={styles.ImagesContainer}>
+      <h1>Image scans</h1>
+      <section aria-label="Online vulnerability scanning" className={styles.panel}>
         <div className={styles.buttonDiv}>
+          {imagesList.length > 0 &&
+            <button className={styles.button} disabled={scanDone || scanAll || progress.Waiting === 0} onClick={() => setScanAll(true)}>
+              Scan all images
+            </button>}
+          {progress.Failed > 0 && <button className={styles.button} disabled={saving} onClick={() => {
+            for (const image of imagesList) {
+              const key = scanKey(image);
+              if (queue.statuses.get(key) === 'Failed') queue.retry(key);
+            }
+          }}>Retry failed ({progress.Failed})</button>}
           {/* RESCAN */}
           <button
-            className={scanDone ? styles.button : styles.buttonLoad}
+            disabled={!scanDone || saving}
+            className={styles.button}
             onClick={() => {
-              if (scanDone) {
+              if (scanDone && !saving) {
+                setScanAll(true);
+                queue.clear();
                 dispatch(resetImageProperties());
-                setReset(true);
-                setIsHovered('');
-                toast.success('Rescanning...!', {
-                  position: 'top-right',
-                  autoClose: 3000,
-                  hideProgressBar: false,
-                  closeOnClick: true,
-                  pauseOnHover: false,
-                  draggable: true,
-                  progress: undefined,
-                  theme: 'dark',
-                });
+                setGeneration(value => value + 1);
               }
             }}>
-            RESCAN
+            Rescan
           </button>
           {/* SAVE SCAN */}
           <button
-            className={scanDone && !isSavedState ? styles.button : styles.buttonLoad}
-            onClick={() => {
-              if (scanDone && !isSavedState) {
-                saveScanHandler();
-                toast.success('Scan Saved!', {
-                  position: 'top-right',
-                  autoClose: 3000,
-                  hideProgressBar: false,
-                  closeOnClick: true,
-                  pauseOnHover: false,
-                  draggable: true,
-                  progress: undefined,
-                  theme: 'dark',
-                });
-              }
-            }}>
-            SAVE SCAN
+            className={styles.button}
+            disabled={!scanDone || !progress.Finished || isSavedState || saving}
+            onClick={saveScanHandler}>
+            Save scan
           </button>
-          {/* COMPARE */}
-          <button className={styles.button} onClick={() => setCompareModal(true)}>
-            HISTORY
-          </button>
+          <div className={styles.historyActions}>
+            <button className={styles.button} aria-busy={openingHistory} onClick={() => openHistory(() => setCompareModal(true))}>
+              Scan history
+            </button>
+            <ScanInfo />
+          </div>
         </div>
-        <div className={styles.switch}>
-          <p>High Contrast</p>
-          <Switch
-            sx={(theme: Theme) => ({
-              '--Switch-thumbShadow': '0 3px 7px 0 rgba(0 0 0 / 0.12)',
-              '--Switch-thumbSize': '18px',
-              '--Switch-trackWidth': '45px',
-              '--Switch-trackHeight': '22px',
-              '--Switch-trackBackground': 'rgb(56, 52, 52)',
-              [`& .${switchClasses.thumb}`]: {
-                transition: 'width 0.2s, left 0.2s',
-              },
-              '&:hover': {
-                '--Switch-trackBackground': 'rgb(73, 71, 71)',
-              },
-              '&:active': {
-                '--Switch-thumbWidth': '32px',
-              },
-              [`&.${switchClasses.checked}`]: {
-                '--Switch-trackBackground': 'rgb(14, 27, 76)',
-                '&:hover': {
-                  '--Switch-trackBackground': 'rgb(41, 61, 134)',
-                },
-              },
-              // Centering the switch
-              display: 'flex',
-              justifyContent: 'center',
-              alignItems: 'center',
-            })}
-            onChange={() => {
-              setHighContrast(!highContrast);
-            }}
-          />
-        </div>
+        {imagesList.length > 0 && <>
+          <div className={styles.progressHeader}>
+            <h2><span id="scan-progress-title">Scan progress</span>
+              {scanningImages.length > 0 && <span className={styles.activeImages}> ({scanningImages.join(', ')})</span>}
+            </h2>
+            <p role="status" className={styles.counts}>
+              {progress.Waiting} waiting · {progress.Scanning} scanning · {progress.Finished} finished · {progress.Failed} failed
+            </p>
+          </div>
+          <progress aria-labelledby="scan-progress-title" value={progress.Finished + progress.Failed} max={imagesList.length}
+            aria-description={`${progress.Finished + progress.Failed} of ${imagesList.length} processed`} />
+        </>}
+        <ImagesSummary ready={progress.Finished > 0} counts={counts} total={totalVul} />
+      </section>
+      <div className={styles.inventoryHeading}>
+        <h2>Images {loaded || imagesList.length > 0 ? `(${imagesList.length})` : ''}</h2>
+        <span>{time && progress.Finished > 0 ? `Last scan · ${time}` : ''}</span>
       </div>
-      <h2 className={styles.VulnerabilitiesTitle}>
-        <div style={{ position: 'relative', display: 'inline-block' }}>
-          <span>Image </span>
-          <Tooltip
-            title='DoubleClick each card for more info!'
-            placement='right-start'
-            arrow
-            TransitionComponent={Zoom}>
-            <IconButton style={{ position: 'absolute', top: '-25px', right: '40px' }}>
-              <InfoIcon />
-            </IconButton>
-          </Tooltip>
-        </div>
-        {' - '}Last Scan:
-        <span style={{ color: '#94c2ed' }}> {time && `${time}`} </span>
-      </h2>
-      {imagesList.length === 0 && (
-        <h4 style={{ marginLeft: '0.8%' }}>Note: Scanning images can take time...</h4>
-      )}
+      {inventoryError && <p role="alert">Could not load Docker images.</p>}
+      {loaded && imagesList.length === 0 && <p>No Docker images found.</p>}
       {/* IMAGE CARDS */}
       <div className={styles.ImagesCardsView}>{renderedImages}</div>
-      {imagesList.length === 0 && (
+      {!inventoryError && !loaded && imagesList.length === 0 && (
         <Box sx={{ display: 'flex', justifyContent: 'center', mt: '5%' }}>
-          <CircularProgress />
+          <CircularProgress aria-label="Loading images" />
         </Box>
       )}
-      <ToastContainer
-        position='top-right'
-        autoClose={3000}
-        hideProgressBar={false}
-        newestOnTop={false}
-        closeOnClick
-        rtl={false}
-        pauseOnFocusLoss
-        draggable
-        pauseOnHover={false}
-        theme='dark'
-      />
-      {compareModal && <div className={styles.backdrop}></div>}
-      <div className={styles.modalContainer}>
-        <CompareModal trigger={compareModal} setTrigger={setCompareModal} />
-      </div>
-    </div>
+      <React.Suspense fallback={null}><OsvHistory /></React.Suspense>
+
+        <React.Suspense fallback={<p role="status">Loading scan history…</p>}>
+          {compareModal && <CompareModal onClose={() => setCompareModal(false)} />}
+        </React.Suspense>
+    </main>
   );
 };
 

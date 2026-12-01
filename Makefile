@@ -1,105 +1,51 @@
-# Make sure to update versions to whatever the latest is
+.DEFAULT_GOAL := help
+# Local builds use private development references. A release archive needs an explicit version.
+IMAGE ?= docketeer-local:dev
+DEV_IMAGE ?= docketeer-local-development:dev
+BROWSER := docker compose -p docketeer-modern-browser -f extension/docker-compose-browser.yaml
 
-# DO NOT CHANGE THIS! KEEP IT AT XIV ELSE YOU CAN'T PUSH
-EXTENSION_IMAGE?=docketeerxiv/docketeer-extension
+.PHONY: help build-prod build-extension-dev verify-dev verify-prod prod-config extension-dev-config browser-config browser-dev browser-down browser-logs package verify-native verify-native-local push-extension
+help:
+	@echo 'make build-prod | build-extension-dev | verify-prod IMAGE=<local image>'
+	@echo 'make browser-dev | browser-logs | browser-down'
+	@echo 'For strict multi-platform qualification, see docs/Packaging.md'
 
-# ONLY CHANGE THIS VERSION TO YOUR GROUP | ex: 18.0.0 or 19.0.0 so on
-VERSION?=19.0.1
-
-DEV_EXTENSION_NAME=docketeer-extension-dev
-DOCKERFILEDIRECTORY=extension
-BUILDER=buildx-multi-arch
-VITE_DEV_PORT=4000
-
-INFO_COLOR = \033[0;36m
-NO_COLOR   = \033[m
-
-# DELETE ALL DOCKETEER RELATED - Images, Volumes, Containers (should be removed from 'make browser-down')
-# Start Sever WITHOUT CACHE!
-browser-new:
-	docker compose -f extension/docker-compose-browser.yaml up --build -d
-
-browser-new-dep:
-	docker compose -f extension/docker-compose-browser-dependencies.yaml up --build -d
-
-# RECOMMENDED
-browser-dev:
-	docker compose -f ${DOCKERFILEDIRECTORY}/docker-compose-browser.yaml up -d
-
-browser-down:
-	docker compose -f ${DOCKERFILEDIRECTORY}/docker-compose-browser.yaml down
-
-# Check Progress on Debug Extension
-extension-dev: build-extension-dev install-extension-dev dev-tools
+build-prod:
+	docker buildx build --load --build-arg REVISION="$$(git rev-parse HEAD)" -t "$(IMAGE)" -f extension/dockerfile.prod .
 
 build-extension-dev:
-	docker build -t ${DEV_EXTENSION_NAME} -f ${DOCKERFILEDIRECTORY}/dockerfile.dev .
+	docker buildx build --load --target development -t "$(DEV_IMAGE)" -f extension/dockerfile.prod .
 
-install-extension-dev:
-	docker extension install ${DEV_EXTENSION_NAME} -f
+prod-config:
+	MAILTRAP_TOKEN= DESKTOP_PLUGIN_IMAGE="$${DESKTOP_PLUGIN_IMAGE:-$(IMAGE)}" docker compose -f extension/docker-compose-prod.yaml config --format json
 
-dev-tools:
-	docker extension dev debug ${DEV_EXTENSION_NAME}
-	docker extension dev ui-source ${DEV_EXTENSION_NAME} http://localhost:${VITE_DEV_PORT}
+extension-dev-config:
+	MAILTRAP_TOKEN= DESKTOP_PLUGIN_IMAGE="$${DESKTOP_PLUGIN_IMAGE:-$(DEV_IMAGE)}" docker compose -f extension/docker-compose-dev.yaml config --format json
 
-# NOTES: This will delete EVERYTHING not just Docketeer related files!
-pruneAll: 
-	docker system prune --all --force --volumes
+browser-config:
+	MAILTRAP_TOKEN= DESKTOP_PLUGIN_IMAGE="$(DEV_IMAGE)" $(BROWSER) config --format json
 
-#use rarely
-hardclean: 
-	img_prune clr_cache
+browser-dev:
+	DESKTOP_PLUGIN_IMAGE="$(DEV_IMAGE)" $(BROWSER) up --build --watch
 
-# Remove Debug Extension
-remove-dev-extension:
-	docker extension rm ${DEV_EXTENSION_NAME}
-	
-img_prune:
-	docker image prune -af
+browser-down:
+	DESKTOP_PLUGIN_IMAGE="$(DEV_IMAGE)" $(BROWSER) down
 
-clr_cache:
-	docker buildx prune -f 
+browser-logs:
+	DESKTOP_PLUGIN_IMAGE="$(DEV_IMAGE)" $(BROWSER) logs --tail=100 docketeer
 
-reload: 
-	build-dev update dev-tools
+verify-dev:
+	python3 -B test/sidecars/development.py "$(DEV_IMAGE)"
 
-update: 
-	docker extension update docketeer-extension
+verify-prod:
+	sh extension/smoke-image.sh "$(IMAGE)" "$(or $(ARCH),$(shell docker image inspect --format '{{.Architecture}}' "$(IMAGE)"))"
+	python3 -B test/sidecars/sqlite_api.py "$(IMAGE)"
+	python3 -B test/sidecars/engine_routes.py "$(IMAGE)"
+	python3 -B test/sidecars/context_target.py "$(IMAGE)"
+	python3 -B test/sidecars/monitoring.py "$(IMAGE)"
 
-prod: install-prod debug-prod
+package verify-native verify-native-local:
+	node extension/release.cjs "$@" "$(VERSION)"
 
-build-prod: ## Build service image to be deployed as a desktop extension
-	docker build --tag=$(EXTENSION_IMAGE):$(VERSION) -f ${DOCKERFILEDIRECTORY}/dockerfile.prod .
-
-install-prod: build-prod ## Install the extension
-	docker extension install $(EXTENSION_IMAGE):$(VERSION) -f
-
-update-prod: build-prod ## Update the extension
-	docker extension update $(EXTENSION_IMAGE):$(VERSION) -f
-
-debug-prod: # Update the extension and put it into debug mode
-	docker extension dev debug $(EXTENSION_IMAGE):$(VERSION)
-
-validate-prod: install-prod## Make sure you have the multiplatform image created, need it to made to pass this
-	docker extension validate $(EXTENSION_IMAGE):$(VERSION)
-
-prepare-buildx: ## Create buildx builder for multi-arch build, if not exists
-	docker buildx inspect $(BUILDER) || docker buildx create --name=$(BUILDER) --driver=docker-container --driver-opt=network=host
-
-# added a new makefile target to make dev experience simpler
-remake-extension-dev:
-	$(MAKE) remove-dev-extension extension-dev
-
-## DEPLOYMENT: type 'make help' and follow every single step before pushing up with 'make push-extension'
-## NOTE: validate-prod and prepare-buildx may fail during deployment steps. If so, ignore and move on to next steps in the 'make help' process
-
-## Pushing one image will push all the others it references in the chain. push-extension will push everything to docker hub
-## NOTE: Pushing may take time (> 5 min). To verify push, login to docker hub with docketeer account. New docketeer extension version will take time to become available on Docker Desktop (~1-24 hours)
-push-extension: prepare-buildx## Build & Upload extension image to hub. Do not push if VERSION already exists: make push-extension VERSION=0.1
-	docker pull $(EXTENSION_IMAGE):$(VERSION) && echo "Failure: Tag already exists" || docker buildx build --push --builder=$(BUILDER) --platform=linux/amd64,linux/arm64 --build-arg TAG=$(VERSION) --tag=$(EXTENSION_IMAGE):$(VERSION) -f ${DOCKERFILEDIRECTORY}/dockerfile.prod .
-
-help: ## Show this help
-	@echo Please specify a build target. The choices are:
-	@grep -E '^[0-9a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "$(INFO_COLOR)%-30s$(NO_COLOR) %s\n", $$1, $$2}'
-
-.PHONY: help
+push-extension:
+	node extension/release.cjs publish "$(VERSION)"

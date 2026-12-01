@@ -1,0 +1,18 @@
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 28rem) max-content;
+  align-items: end;
+  gap: .85rem;
+}
+.field { display: grid; gap: .4rem; min-width: 0; }
+.field span { color: light-dark(#435366, #c9d3de); font-size: .9rem; }
+.field select, .controls .save { width: 100%; min-height: 2.75rem; }
+.save { composes: primary from '../DialogSurface.module.css'; }
+.controls .save {
+  color: #f1f4f7;
+  background-color: #163b60;
+}
+.message { grid-column: 1 / -1; }
+@container (max-width: 36rem) {
+  .controls { grid-template-columns: minmax(0, 1fr); }
+}

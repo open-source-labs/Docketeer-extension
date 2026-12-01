@@ -1,33 +1,67 @@
-name: Jest
-on: 
-  pull_request:
-    types: [opened, edited, reopened, synchronize]
-    branches:
-      - dev
+name: Docketeer verification
+# Hosted compute requires explicit authorization. Ordinary development uses the same local gates.
+on: workflow_dispatch
+permissions:
+  contents: read
 jobs:
-  test:
+  application:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "18.13.0"
-
-      - name: Cache node modules
-        uses: actions/cache@v3
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts && npm ci --ignore-scripts --prefix backend && npm ci --ignore-scripts --prefix ui
+      - run: npm run verify
+      - run: npm test -- --randomize
+      - run: node test/sqlite-wal.cjs && node test/monitor-history.cjs && node test/osv-service.cjs
+      - run: npm run test:proxy && npm run test:compose
+      - run: python3 -B test/package-archive.py
+  package:
+    name: Native Linux package · ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Record native environment
         env:
-          cache-name: cache-node-modules
-        with:
-          path: ~/.npm
-          key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-build-${{ env.cache-name }}-
-            ${{ runner.os }}-build-
-            ${{ runner.os }}-
-
-      - name: Install Dependencies
-        run: npm install
-
-      - name: Run the tests
-        run: npm test
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          case "$TARGET_ARCH" in
+            amd64) test "$(uname -m)" = x86_64 ;;
+            arm64) test "$(uname -m)" = aarch64 ;;
+          esac
+          docker version
+      - name: Verify build context exclusions
+        run: |
+          fixture=$(mktemp -d)
+          mkdir -p "$fixture/src/backend/node_modules" "$fixture/src/imageConfigs/grafana/data"
+          cp .dockerignore "$fixture/src/"
+          touch "$fixture/src/backend/"{.env,history.sqlite,history.sqlite-wal,node_modules/example,server.ts} "$fixture/src/ui.zip" "$fixture/src/imageConfigs/grafana/data/grafana.db"
+          printf 'FROM scratch\nCOPY . /\n' | docker buildx build -f - --output "type=local,dest=$fixture/result" "$fixture/src"
+          cd "$fixture/result"
+          diff -u <(echo ./backend/server.ts) <(find . -type f | LC_ALL=C sort)
+      - run: make build-prod IMAGE=docketeer-fixture:ci
+      - run: make verify-prod IMAGE=docketeer-fixture:ci ARCH=${{ matrix.arch }}
+      - run: python3 -B test/sidecars/scanner_gate.py docketeer-fixture:ci
+      - run: make build-extension-dev DEV_IMAGE=docketeer-fixture:development
+      - run: make verify-dev DEV_IMAGE=docketeer-fixture:development
+      - name: Scan the exact native production image with a fresh security database
+        run: |
+          docker image save -o "$RUNNER_TEMP/qualification.tar" docketeer-fixture:ci
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp --tmpfs /db:rw,noexec,nosuid,nodev,size=2g \
+            --mount "type=bind,src=$RUNNER_TEMP/qualification.tar,dst=/subject.tar,readonly" \
+            -e GRYPE_DB_CACHE_DIR=/db -e GRYPE_DB_VALIDATE_AGE=true -e GRYPE_DB_MAX_ALLOWED_BUILT_AGE=120h -e GRYPE_CHECK_FOR_APP_UPDATE=false \
+            anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
+            docker-archive:/subject.tar -o json > "$RUNNER_TEMP/scan.json"
+          jq -ce '{architecture:.source.target.architecture,scanner:.descriptor.version,database:.descriptor.db.status.built,
+            matches:(.matches|length),advisories:[.matches[]|[.artifact.name,.vulnerability.id,.vulnerability.severity,.vulnerability.fix.state]]}' "$RUNNER_TEMP/scan.json"

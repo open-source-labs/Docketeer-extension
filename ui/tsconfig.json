@@ -1,17 +1,18 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "outDir": "./dist",
-    "module": "CommonJS",
-    "allowArbitraryExtensions": true,
-    "baseUrl": "./",
-    "paths": {
-      "@nivo/pie": ["node_modules/@nivo/pie"]
-    }
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": [
+      "vite/client",
+      "node"
+    ]
   },
   "include": [
-    "./**/*.ts",
-    "./ui-types.d.ts",
-    "./../types.d.ts",
+    "src",
+    "vite.config.mts",
+    "../types.d.ts"
   ]
 }

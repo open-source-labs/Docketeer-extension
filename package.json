@@ -1,0 +1,31 @@
+{
+  "name": "docketeer-verification",
+  "private": true,
+  "scripts": {
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives .",
+    "verify": "npm run lint && npm run build --prefix backend && npm run build --prefix ui && npm test -- --randomize",
+    "typecheck": "npm run typecheck --prefix backend && npm run typecheck --prefix ui",
+    "test": "jest --runInBand",
+    "test:backend": "jest --runInBand --selectProjects backend",
+    "test:ui": "jest --runInBand --selectProjects ui",
+    "test:compose": "node test/compose.mjs",
+    "test:proxy": "npm run build --prefix backend && node test/vite-proxy.mjs"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.3.3",
+    "esbuild": "0.28.2",
+    "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009"
+  },
+  "overrides": {
+    "jest@30.5.2": {
+      "glob": "14.0.6",
+      "minimatch": "11.0.9"
+    }
+  },
+  "engines": {
+    "node": "26.x"
+  }
+}

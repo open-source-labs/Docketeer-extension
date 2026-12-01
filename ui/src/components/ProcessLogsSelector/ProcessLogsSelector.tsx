@@ -1,26 +1,34 @@
-import React, { useEffect } from 'react';
-import styles from './ProcessLogsSelector.module.scss';
-import globalStyles from '../global.module.scss';
-import { ProcessLogsSelectorProps } from '../../../ui-types';
+import React from 'react';
+import styles from './ProcessLogsSelector.module.css';
+import globalStyles from '../global.module.css';
+import type { ContainerPS } from '../../../../types';
+
+interface ProcessLogsSelectorProps {
+  containerList: ContainerPS[];
+  handleCheck: (name: string) => void;
+  btnIdList: Record<string, boolean>;
+  status: string;
+}
 
 /**
  * @module | ProcessLogsSelector.tsx
  * @description | This component renders checkboxes to select which process logs you would like to get.
  **/
 function ProcessLogsSelector({
-  containerList = [],
+  containerList,
   handleCheck,
-  btnIdList = [],
-  status = '',
-}: ProcessLogsSelectorProps): JSX.Element {
+  btnIdList,
+  status,
+}: ProcessLogsSelectorProps): React.JSX.Element {
 
   return (
     <form className={styles.wrapper}>
       <fieldset className={globalStyles.radioForm}>
-        <legend>{status.toUpperCase()} CONTAINERS</legend>
-        {containerList.map((container, i) => {
+        <legend>{status} containers</legend>
+        {containerList.map((container) => {
+          if (!container.Names) return null;
           return (
-            <div key={`checkbox_${i}`}>
+            <div key={container.ID}>
               <input
                 type="checkbox"
                 id={container.Names}

@@ -1,0 +1,30 @@
+.panel { composes: centered from './DialogSurface.module.css';  }
+.wide { composes: centered from './DialogSurface.module.css'; width: min(66rem, calc(100% - 2rem)); }
+.header { composes: header from './DialogSurface.module.css'; }
+.body { padding: 1rem 1.25rem; }
+
+/* Chart and findings are two views of the same image. */
+.panel.panel {
+  width: min(58rem, calc(100vw - 1.5rem));
+  height: min(36rem, calc(100dvh - 2rem));
+  display: flex;
+  flex-direction: column;
+}
+.panel .header { flex: none; }
+.panel .body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+@media (max-width: 38rem) {
+  .panel .header {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+    padding: .75rem; gap: .5rem;
+  }
+  .panel .header h2 { grid-column: 1; max-height: 3.5em; overflow: auto; }
+  .panel .header button:last-child { grid-column: 2; grid-row: 1; }
+  .panel .header button:not(:last-child) { grid-column: 1; justify-self: start; }
+}

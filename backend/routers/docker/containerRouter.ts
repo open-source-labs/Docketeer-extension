@@ -1,75 +1,35 @@
-import { Router, Request, Response, NextFunction } from 'express';
-import containerController from '../../controllers/docker/containersController';
+import { Router } from 'express';
+import { commandInput, containerList, logTime, offset, containerSelector } from '../../commandInput';
+import { engineRequest } from '../../controllers/docker/engine';
+import { containerIdentities, inspectResource, listContainers } from '../../controllers/docker/inventory';
+import { getAllLogs } from '../../controllers/docker/containerLogs';
+
+import { readWritableLayer } from '../../controllers/docker/writableLayer';
+import statsRouter from './statsRouter';
+
 const router = Router();
+router.use('/stats', statsRouter);
 
-/**
- * @abstract 
- * @todo 
- * @param 
- * @returns
- */
-router.get('/running', containerController.getContainers, (req, res) => {
-  return res.status(200).json(res.locals.containers);
+router.get('/identities', commandInput(), async (_req, res) => res.json(await containerIdentities(res)));
+router.get<{ id: string }>('/:id/writable-layer', commandInput({ params: { id: value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value) } }),
+  async (req, res) => res.json(await readWritableLayer(res, req.params.id)));
+router.get('/:id/inspect', commandInput({ params: { id: containerSelector } }), inspectResource('container'));
+router.get('/running', commandInput(), async (_req, res) => res.json(await listContainers(res, 'running')));
+router.get('/stopped', commandInput(), async (_req, res) =>
+  res.json(await listContainers(res, 'stopped')));
+router.get('/logs', commandInput({ query: { containerNames: containerList, start: logTime, stop: logTime, offset } }), getAllLogs);
+
+router.post('/start', commandInput({ body: { id: containerSelector } }), async (req, res) => {
+  await engineRequest(res, 'POST', '/containers/' + encodeURIComponent(String(req.body.id).replace(/^\//, '')) + '/start', [204, 304]);
+  res.sendStatus(201);
 });
-
-/**
- * @abstract 
- * @todo 
- * @param 
- * @returns 
- */
-router.get('/stopped', containerController.getStoppedContainers, (req, res) => {
-  return res.status(200).json(res.locals.containers);
+router.post('/stop', commandInput({ body: { id: containerSelector } }), async (req, res) => {
+  await engineRequest(res, 'POST', '/containers/' + encodeURIComponent(String(req.body.id).replace(/^\//, '')) + '/stop', [204, 304]);
+  res.sendStatus(203);
 });
-
-/**
- * @abstract 
- * @todo 
- * @param 
- * @returns
- */
-router.post('/bashed', containerController.bashContainer, (req: any, res: any) => {
-  return res.status(201)
-})
-
-/**
- * @abstract 
- * @todo 
- * @param 
- * @returns
- */
-router.get('/logs', containerController.getAllLogs, (req, res) => {
-  return res.status(200).json(res.locals.logs);
-})
-
-/**
- * @abstract 
- * @todo 
- * @param 
- * @returns
- */
-router.post('/start', containerController.runContainer, (req, res) => {
-  return res.sendStatus(201);
-});
-
-/**
- * @abstract 
- * @todo 
- * @param 
- * @returns
- */
-router.post('/stop', containerController.stopContainer, (req, res) => {
-  return res.sendStatus(203);
-});
-
-/**
- * @abstract 
- * @todo 
- * @param 
- * @returns
- */
-router.delete('/:id', containerController.removeContainer, (req, res) => {
-  return res.sendStatus(204);
+router.delete<{ id: string }>('/:id', commandInput({ params: { id: containerSelector } }), async (req, res) => {
+  await engineRequest(res, 'DELETE', '/containers/' + encodeURIComponent(req.params.id.replace(/^\//, '')), [204]);
+  res.sendStatus(204);
 });
 
 export default router;

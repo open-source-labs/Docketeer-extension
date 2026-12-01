@@ -1,166 +1,66 @@
-import React from 'react';
-import { useAppSelector } from '../../reducers/hooks';
-import styles from './Alert.module.scss';
-import globalStyles from '../global.module.scss';
+import DialogCloseButton from '../DialogCloseButton';
+import { useEffect, useId } from 'react';
+import Modal from '@mui/material/Modal';
+import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
+import { dismissNotice } from '../../reducers/alertReducer';
+import { answerConfirmation, confirmationMessage } from '../../reducers/confirmationReducer';
+import styles from './Alert.module.css';
 
-/**
- * @module | Alert.tsx
- * @description | Manages alerts & prompts (i.e. Are you sure you want ...?)
- **/
-const Alert = (): JSX.Element | string | null => {
-  // useApp is pulling state from the alert reducer
-  // state.alerts is used to access the alert reducer
-  // alertList = [time, Redux type] : object
-  // promptList = [prompt msg, onClickFunc1, onClickFunc2] : object
-  const { alertList, promptList } = useAppSelector((state) => state.alerts);
-  const { prunePromptList } = useAppSelector((state) => state.pruneNetwork);
-
-  const alertType = alertList[1];
-  const alertText = alertList[0];
-  const promptText = promptList[0];
-  const prunePromptText = prunePromptList[0];
-
-  const alertExists = alertType || alertText || promptText || prunePromptText;
-
-  const svgs = {
-    info: (
-      <svg
-        className={styles.svg}
-        xmlns="http://www.w3.org/2000/svg"
-        fill="none"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-        />
-      </svg>
-    ),
-    success: (
-      <svg
-        className={styles.svg}
-        xmlns="http://www.w3.org/2000/svg"
-        fill="none"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-        />
-      </svg>
-    ),
-    error: (
-      <svg
-        className={styles.svg}
-        xmlns="http://www.w3.org/2000/svg"
-        fill="none"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"
-        />
-      </svg>
-    ),
-    prompt: (
-      <svg
-        className={styles.svg}
-        xmlns="http://www.w3.org/2000/svg"
-        fill="none"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth="2"
-          d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-        />
-      </svg>
-    ),
-  };
-
-  return (
-    alertExists && (
-      <div className={styles.wrapper}>
-        {alertType === 'info' && (
-          <div className={styles.info}>
-            {svgs.info}
-            <p>{alertText}</p>
-          </div>
-        )}
-        {alertType === 'success' && (
-          <div className={styles.success}>
-            {svgs.success}
-            <p>{alertText}</p>
-          </div>
-        )}
-        {alertType === 'warning' && (
-          <div className={styles.warning}>
-            {svgs.success}
-            <p>{alertText}</p>
-          </div>
-        )}
-        {alertType === 'error' && (
-          <div className={styles.error}>
-            {svgs.error}
-            <p>{alertText}</p>
-          </div>
-        )}
-        {typeof promptText === 'string' && (
-          <div className={styles.general}>
-            {svgs.prompt}
-            <p>{promptText}</p>
-            <div className={styles.buttonHolder}>
-              <button
-                className={globalStyles.button2}
-                onClick={() => promptList[2]?.()}
-              >
-                Deny
-              </button>
-              <button
-                className={globalStyles.button1}
-                onClick={() => promptList[1]?.()}
-              >
-                Accept
-              </button>
-            </div>
-          </div>
-        )}
-        {typeof prunePromptText === 'string' && (
-          <div className={styles.general}>
-            {svgs.prompt}
-            <p>{prunePromptText}</p>
-            <div className={styles.buttonHolder}>
-              <button
-                className={globalStyles.button1}
-                onClick={() => prunePromptList[1]?.()}
-              >
-                System Prune
-              </button>
-              <button
-                className={globalStyles.button1}
-                onClick={() => prunePromptList[2]?.()}
-              >
-                Network Prune
-              </button>
-              <button
-                className={globalStyles.button2}
-                onClick={() => prunePromptList[3]?.()}
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
-    )
-  );
+const infoPath = 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z';
+const checkPath = 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z';
+const paths = {
+  info: infoPath, success: checkPath, warning: 'M12 3 2 21h20L12 3zm0 6v5m0 3h.01',
+  error: 'M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z',
 };
 
-export default Alert;
+function Icon({ path }: { path: string }) {
+  return <svg className={styles.svg} aria-hidden="true" fill="none" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d={path} />
+  </svg>;
+}
+
+export default function Alert() {
+  const dispatch = useAppDispatch();
+  const notice = useAppSelector(state => state.alerts.notice);
+  const prompt = useAppSelector(state => state.confirmations.prompt);
+  const label = useId();
+
+  useEffect(() => {
+    if (!notice || notice.expiresAt === null) return;
+    const timer = setTimeout(() => dispatch(dismissNotice(notice.id)), Math.max(0, notice.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [dispatch, notice]);
+
+  if (!prompt) return notice && (
+    <div className={styles.notice} data-kind={notice.type}>
+      <Icon path={paths[notice.type]} />
+      <p role={notice.type === 'error' ? 'alert' : 'status'}>{notice.text}</p>
+      <button type="button" className={styles.dismiss} aria-label="Dismiss notification"
+        onClick={() => dispatch(dismissNotice(notice.id))}>×</button>
+    </div>
+  );
+
+  const respond = (answer: Parameters<typeof answerConfirmation>[1]) =>
+    dispatch(answerConfirmation(prompt.id, answer));
+  const { target } = prompt;
+  const actionStyle = target.kind === 'prune' || target.action === 'remove' ? styles.destructive : styles.primary;
+
+  return (
+    <Modal open onClose={() => respond('deny')} sx={{ zIndex: 100000 }}>
+      <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={label}>
+        <div className={styles.general}>
+          <div className={styles.promptHeader}>
+            <p id={label}>{confirmationMessage(prompt.target)}</p>
+            <DialogCloseButton autoFocus onClose={() => respond('deny')} />
+          </div>
+          <div className={styles.buttonHolder}>
+            <button className={actionStyle} onClick={() => respond('accept')}>
+              {target.kind === 'prune' ? (target.scope === 'system' ? 'Clean up system' : 'Prune unused networks')
+                : target.action === 'remove' ? `Remove ${target.kind}` : target.action === 'stop' ? 'Stop container' : 'Start container'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}

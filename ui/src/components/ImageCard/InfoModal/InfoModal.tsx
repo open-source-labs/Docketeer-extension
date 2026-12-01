@@ -1,146 +1,71 @@
-import React, { useEffect, useRef, useState } from 'react';
-import styles from './InfoModal.module.scss';
-import { useAppSelector } from '../../../reducers/hooks';
-import Client from '../../../models/Client';
-import PieChart from '../../../../assets/piechart.svg';
-import { GrypeScan } from '../../../../../backend/backend-types'
+import { useState, type CSSProperties } from 'react';
+import { severityPalette } from '../../../models/scans/severityPalette';
+import styles from './InfoModal.module.css';
+import { severityGroups } from '../../../../../backend/contracts/scan';
+import { createDockerDesktopClient } from '@docker/extension-api-client';
+import type { ImageType, EverythingObj } from '../../../../../types';
 
-interface ModalProps {
-	trigger: boolean;
-	setTrigger: (value: boolean) => void;
-	index: number;
-	severity: string;
-	setgraphModal: (boolean) => void;
-	setDropDown: (boolean) => void;
+export function ScanSourceLink({ source, label }: { source?: string; label?: string }) {
+  const target = source && URL.canParse(source) ? new URL(source) : undefined;
+  if (!target || target.protocol !== 'https:' || target.username || target.password) return <>{label}</>;
+
+  return <a className={styles.linkID} href={target.href} target="_blank" rel="noopener noreferrer"
+    onClick={event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      try {
+        const client = createDockerDesktopClient();
+        client.host.openExternal(target.href);
+        event.preventDefault();
+      } catch {
+        // Standalone browsers and older clients can follow the same validated anchor.
+      }
+    }}>{label}</a>;
 }
 
-const InfoModal = ({
-	trigger,
-	setTrigger,
-	index,
-	severity,
-	setgraphModal,
-	setDropDown,
-}: ModalProps): React.JSX.Element => {
-	const [selectedLevel, setSelectedLevel] = useState<string>(severity);
-	const modalRef = useRef<HTMLDivElement>(null);
-	const everythingFromStore: object | boolean =
-		useAppSelector((state) => state.images.imagesList[index].Everything) ||
-		false;
-	const everythingName: string | boolean =
-		useAppSelector((state) => state.images.imagesList[index].ScanName) || false;
+interface ModalProps {
+  image: ImageType;
+  severity: keyof EverythingObj;
+}
 
-	const handleButtonClick = (level: string): void => {
-		if (everythingFromStore[level].length > 0) {
-			setSelectedLevel(level);
-		}
-	};
-
-	const handleClickOutside = (event: MouseEvent): void => {
-		if (modalRef.current && !modalRef.current.contains(event.target as Node)) {
-			setTrigger(false);
-		}
-	};
-
-	useEffect(() => {
-		if (trigger) {
-			document.addEventListener('mousedown', handleClickOutside);
-		}
-		return () => {
-			document.removeEventListener('mousedown', handleClickOutside);
-		};
-	}, [trigger, setTrigger]);
-
-	return trigger ? (
-		<div className={styles.popup} ref={modalRef}>
-			<div className={styles.popupInner}>
-				<div className={styles.header}>
-					<h2 className={styles.popuptitle}>{everythingName}</h2>
-					{/* Pie button */}
-					<img
-						src={PieChart}
-						className={styles.imgCardButton}
-						onClick={() => {
-							setTrigger(false);
-							// reset other 2 states
-							setgraphModal(true);
-							setDropDown({
-								critical: false,
-								high: false,
-								medium: false,
-								low: false,
-								negligible: false,
-								unknown: false,
-							});
-						}}></img>
-					{/* close button */}
-					<button className={styles.closeBtn} onClick={() => setTrigger(false)}>
-						x
-					</button>
-					{/* Buttons for 5 levels */}
-				</div>
-				<div className={styles.buttonsContainer}>
-					{Object.keys(everythingFromStore).map((level) => (
-						<button
-							key={level}
-							onClick={() => handleButtonClick(level)}
-							className={
-								selectedLevel === level
-									? styles.chosenButton
-									: everythingFromStore[level].length !== 0
-									? styles.activeButton
-									: styles.inactiveButton
-							}>
-							{level}
-						</button>
-					))}
-				</div>
-				{/* Render the table based on the selected level */}
-				{selectedLevel && (
-					<div className={styles.tableContainer}>
-						<table className={styles.table}>
-							<thead>
-								<tr>
-									<th>Package</th>
-									<th>Version Installed</th>
-									<th>Fix Status</th>
-									<th>Vulnerability ID</th>
-								</tr>
-							</thead>
-							<tbody>
-								{everythingFromStore[selectedLevel].map(
-									(item: GrypeScan[], index: number) => (
-										<tr key={index}>
-											<td>{item['Package']}</td>
-											<td>{item['Version Installed']}</td>
-											<td>{item['Fixed In'] === '[]'
-												? item['Fixed State']
-												: item['Fixed In'].replace(/[\[\]]/g, '')}
-											</td>
-											<td>
-												<a
-													className={styles.linkID}
-													href={item['Data Source']}
-													// needed for extension to redirect to website
-													onClick={async (e) => {
-														await Client.ImageService.openLink(item['Data Source']);
-													}}
-													rel='noopener noreferrer'>
-													{item['Vulnerability ID']}
-												</a>
-											</td>
-										</tr>
-									)
-								)}
-							</tbody>
-						</table>
-					</div>
-				)}
-			</div>
-		</div>
-	) : (
-		<></>
-	);
-};
-
-export default InfoModal;
+export default function InfoModal({ image, severity }: ModalProps) {
+  const [selectedLevel, setSelectedLevel] = useState(severity);
+  const [query, setQuery] = useState('');
+  const searchable = Object.values(image.Everything ?? {}).reduce((total, rows) => total + rows.length, 0) > 20;
+  const term = searchable ? query.trim().toLowerCase() : '';
+  const findings = term ? Object.values(image.Everything ?? {}).flat().filter(item =>
+    [item.Package, item['Vulnerability ID']].some(value => value?.toLowerCase().includes(term))
+  ) : image.Everything?.[selectedLevel] ?? [];
+  return (
+    <>
+      <div className={styles.filters} role="group" aria-label="Filter findings by severity">
+        {severityGroups.map(([label, level]) =>
+          <button key={level} type="button" aria-pressed={!term && selectedLevel === level}
+            style={{ '--severity': severityPalette[label] } as CSSProperties}
+            onClick={() => { setQuery(''); setSelectedLevel(level); }}>
+            <span>{label}</span><strong>{image.Vulnerabilities?.[label] ?? 0}</strong>
+          </button>)}
+      </div>
+      {searchable && <input type="search" className={styles.search} aria-label="Search all severities by package or advisory ID"
+        placeholder="Search by package or advisory ID" value={query} onChange={event => setQuery(event.target.value)} />}
+      <div key={selectedLevel} className={styles.tableContainer}>
+        <table className={styles.table} aria-label={term ? 'Matching vulnerability findings' : selectedLevel + ' vulnerability findings'}>
+          <thead><tr><th scope="col">Affected package</th><th scope="col">Advisory ID</th></tr></thead>
+          <tbody>
+            {findings.map((item, index) =>
+              <tr key={index}>
+                <td>
+                  <strong className={styles.package}>{item.Package}</strong>
+                  <span className={styles.metadata}>{term && <>{item.Severity} · </>}{item.Ecosystem ?? 'Unknown ecosystem'}
+                    {item['Rating source'] && <> · {item['Rating source']}</>}
+                    {item['Version Installed'] && <> · <code>{item['Version Installed']}</code></>}
+                  </span>
+                </td>
+                <td className={styles.advisory}><ScanSourceLink source={item['Data Source']} label={item['Vulnerability ID'] ?? '—'} /></td>
+              </tr>)}
+            {!findings.length && <tr><td colSpan={2} className={styles.empty}>{term ? 'No matching findings.' : 'No ' + selectedLevel + ' severity findings.'}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}

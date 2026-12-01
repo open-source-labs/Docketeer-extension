@@ -3,125 +3,129 @@ import {
   createSlice,
   createAsyncThunk,
 } from "@reduxjs/toolkit";
-import {
-	ImagesStateType,
-	VulnerabilityPayload,
-	Top3Payload,
-	EverythingPayload,
-	timePayload,
-	savePayload,
-	totalVulPayload,
-} from '../../ui-types';
-import { ImageType } from "../../../types";
-import Client from "../models/Client";
+import type { ImageType, ScanFinding } from '../../../types';
+import { ImageService } from '../models/docker/ImageService';
+import { severityGroups, type ScanResult } from "../../../backend/contracts/scan";
 
 
-const initialState: ImagesStateType = {
+interface ImageState {
+  inventoryRequest?: string;
+  savedBatch?: string;
+  imagesList: ImageType[];
+  timeStamp: string;
+  isSaved: boolean;
+  loaded?: boolean;
+}
+
+const initialState: ImageState = {
 	imagesList: [],
   timeStamp: '',
   isSaved: false,
-  totalVul: 0,
+  loaded: false,
 };
 
 
 export const fetchImages = createAsyncThunk(
-  "containers/fetchImages",
-  async () => {
-    const result: ImageType[] = await Client.ImageService.getImages();
-    return result;
-  }
+  "images/fetchImages",
+  (_reason: 'prune' | void, { signal }) => ImageService.getImages(signal)
 );
+
+function topPackages(findings: ScanFinding[]) {
+  const counts = new Map<string, number>();
+  for (const row of findings) counts.set(row.Package, (counts.get(row.Package) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3);
+}
+
+const taggedImageKey = (image: ImageType) => JSON.stringify([image.ID, image.Repository, image.Tag]);
+
+export function sameScanBatch(submitted: ImageType[], current: ImageType[]): boolean {
+  if (submitted === current) return true;
+  if (submitted.length !== current.length) return false;
+  const revisions = new Map(submitted.map(image => [taggedImageKey(image), image]));
+  return current.every(image => {
+    const key = taggedImageKey(image);
+    const prior = revisions.get(key);
+    if (!prior?.Vulnerabilities || !image.Vulnerabilities) return false;
+    revisions.delete(key);
+    return Boolean(prior.scanId) && prior.scanId === image.scanId;
+  });
+}
 
 export const imageSlice = createSlice({
 	name: 'images',
 	initialState,
 	reducers: {
-		updateVulnerabilities(state, action: PayloadAction<VulnerabilityPayload>) {
-			// handle all cases where images are named and tagged <none>:<none> before moving on to handle active images
-			if (action.payload.scanName === '<none>:<none>') {
-				state.imagesList.forEach((imageObj) => {
-					if (imageObj.ScanName === action.payload.scanName) {
-						imageObj.Vulnerabilities = action.payload.vulnerabilityObj;
-					}
-				});
-			} else {
-				const matchedImg = state.imagesList.find(
-					(imageObj) => imageObj.ScanName === action.payload.scanName
-				);
-				matchedImg.Vulnerabilities = action.payload.vulnerabilityObj;
-			}
-		},
+    receivedScan(state, { payload }: PayloadAction<{ id: string; scanName?: string; result: ScanResult }>) {
+      const image = state.imagesList.find(item => item.ID === payload.id && item.ScanName === payload.scanName);
+      if (!image) return;
+      const { everything, vulnerabilites, timeStamp, saved } = payload.result;
+      const groups: NonNullable<ImageType['Everything']> = { critical: [], high: [], medium: [], low: [], negligible: [], unknown: [] };
+      for (const [level, key] of severityGroups) {
+        groups[key] = everything.filter(row => row.Severity === level);
+      }
+      const first = state.imagesList.every(item => !item.Vulnerabilities);
+      state.isSaved = saved && (payload.result.savedCount ?? 1) === state.imagesList.length &&
+        (first || (state.isSaved && state.savedBatch === payload.result.savedBatch));
+      state.savedBatch = payload.result.savedBatch;
+      image.scanId = payload.result.scanId;
+      image.provenance = payload.result.provenance;
+      image.Vulnerabilities = vulnerabilites;
+      image.Everything = groups;
+      image.Top3Obj = Object.fromEntries(Object.entries(groups).map(([level, rows]) => [level, topPackages(rows)]));
+      state.timeStamp = timeStamp;
+    },
 		deleteImage(state, action: PayloadAction<string>) {
-			// find the index of the image object with the action.payload
-			const imageIndex = state.imagesList.findIndex(
-				(imageObj) => imageObj.ID === action.payload
-			);
-			// splice the store.imageList at the found index, delete 1, insert nothing
-			state.imagesList.splice(imageIndex, 1);
-		},
-		updateTop3(state, action: PayloadAction<Top3Payload>) {
-			if (action.payload.scanName === '<none>:<none>') {
-				state.imagesList.forEach((imageObj) => {
-					if (imageObj.ScanName === action.payload.scanName) {
-						imageObj.Top3Obj = action.payload.top3Obj;
-					}
-				});
-			} else {
-				const matchedImg = state.imagesList.find(
-					(imageObj) => imageObj.ScanName === action.payload.scanName
-				);
-				matchedImg.Top3Obj = action.payload.top3Obj;
-			}
-		},
-		addEverything(state, action: PayloadAction<EverythingPayload>) {
-			if (action.payload.scanName === '<none>:<none>') {
-				state.imagesList.forEach((imageObj) => {
-					if (imageObj.ScanName === action.payload.scanName) {
-						imageObj.Everything = action.payload.everything;
-					}
-				});
-			} else {
-				const matchedImg = state.imagesList.find(
-					(imageObj) => imageObj.ScanName === action.payload.scanName
-				);
-				matchedImg.Everything = action.payload.everything;
-			}
+      const remaining = state.imagesList.filter(image => image.ID !== action.payload);
+      if (remaining.length === state.imagesList.length) return;
+      state.imagesList = remaining;
+      state.isSaved = false;
+      delete state.inventoryRequest;
 		},
 		resetImageProperties(state) {
 			state.imagesList = state.imagesList.map((image) => ({
 				...image,
+        scanId: undefined,
+        provenance: undefined,
 				Vulnerabilities: undefined,
 				Top3Obj: undefined,
 				Everything: undefined,
       }));
-      state.totalVul = 0;
+
       state.isSaved = false;
 		},
-		updateTime(state, action: PayloadAction<timePayload>) {
-			state.timeStamp = action.payload.timeStamp;
-		},
-		updateIsSaved(state, action: PayloadAction<savePayload>) {
-			state.isSaved = action.payload.isSaved;
-		},
-		updateTotalVul(state, action: PayloadAction<totalVulPayload>) {
-			state.totalVul = action.payload.totalVul;
-		},
+    markSaved(state) { state.isSaved = true; },
 	},
 	extraReducers(builder) {
-		builder.addCase(fetchImages.fulfilled, (state, action) => {
-			state.imagesList = action.payload;
+		builder.addCase(fetchImages.pending, (state, action) => {
+      state.inventoryRequest = action.meta.requestId;
+    }).addCase(fetchImages.fulfilled, (state, action) => {
+      if (state.inventoryRequest !== action.meta.requestId) return;
+      delete state.inventoryRequest;
+      state.loaded = true;
+      if (action.meta.arg === 'prune') {
+        // A prune is not a rescan. Keep results for the same Docker image and tag, including
+        // scans completed while the inventory read was in flight.
+        const previous = new Map(state.imagesList.map(image => [taggedImageKey(image), image]));
+        const sameLength = previous.size === state.imagesList.length && previous.size === action.payload.length;
+        state.imagesList = action.payload.map(row => {
+          const key = taggedImageKey(row);
+          const image = previous.get(key);
+          previous.delete(key);
+          if (!image?.Vulnerabilities) return row;
+          const { scanId, provenance, Vulnerabilities, Everything, Top3Obj } = image;
+          return { ...row, scanId, provenance, Vulnerabilities, Everything, Top3Obj };
+        });
+        if (sameLength && !previous.size) return;
+      } else {
+        state.imagesList = action.payload;
+      }
+      state.isSaved = false;
+      delete state.savedBatch;
+    }).addCase(fetchImages.rejected, (state, action) => {
+      if (state.inventoryRequest === action.meta.requestId) delete state.inventoryRequest;
 		});
 	},
 });
 
-export const {
-	updateVulnerabilities,
-	deleteImage,
-	updateTop3,
-	addEverything,
-	resetImageProperties,
-	updateTime,
-	updateIsSaved,
-	updateTotalVul,
-} = imageSlice.actions;
+export const { receivedScan, deleteImage, resetImageProperties, markSaved } = imageSlice.actions;
 export default imageSlice.reducer;

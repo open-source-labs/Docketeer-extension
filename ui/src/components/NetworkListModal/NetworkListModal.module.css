@@ -1,0 +1,19 @@
+.modal { composes: surface from '../DialogSurface.module.css'; }
+.modal.modal {
+  --action-width: 7rem;
+  width: min(36rem, calc(100% - 2rem));
+  margin: 1rem; padding: 0; overflow: hidden; display: flex; flex-direction: column;
+  background: var(--card-surface); color: var(--surface-text); border-radius: .75rem;
+}
+.header { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid #53616e; }
+.header h2 { font-size: 1.2rem; }
+.header p { margin-top: .2rem; color: light-dark(#435366, #c1ced9); font-size: .92rem; }
+.containerNetworks { overflow-y: auto; min-height: 0; padding-inline: 1.25rem; }
+.networkDiv {
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--action-width);
+  gap: .75rem; align-items: center; padding-block: .65rem;
+}
+.networkDiv + .networkDiv { border-top: 1px solid #394550; }
+.networkName { overflow-wrap: anywhere; }
+.networkDiv[data-connected=true] .networkName { color: light-dark(#1d654a, #a9ddcd); font-weight: 600; }
+.networkDiv button { width: var(--action-width); min-height: 2.4rem; }

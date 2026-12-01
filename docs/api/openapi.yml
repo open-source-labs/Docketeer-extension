@@ -1,303 +1,434 @@
 openapi: 3.0.0
 info:
-  title: Docketeer Extension API
-  description: API for managing Docketeer resources.
+  title: Docketeer Docker API
+  description: >
+    Docker resource routes served on the private Desktop guest socket or through
+    the authenticated same-origin development proxy. JSON inventory rows retain
+    extra Docker formatter fields. Successful mutations have endpoint-specific
+    status codes and can have an empty or text body.
   version: 1.0.0
 
 paths:
-
-  # Container endpoints
   /api/docker/container/running:
     get:
-      tags:
-        - container
-      summary: List all running containers
+      summary: List running containers. Networks, Labels and Ports are arrays of individual values.
       responses:
-        '200':
-          description: List of running containers
-
+        '200': { $ref: '#/components/responses/Containers' }
   /api/docker/container/stopped:
     get:
-      tags:
-        - container
-      summary: List all stopped containers
+      summary: List containers with status exited. Docker formatter strings are preserved.
       responses:
-        '200':
-          description: List of stopped containers
-
-  /api/docker/container/{id}/inspect:
+        '200': { $ref: '#/components/responses/Containers' }
+  /api/docker/container/identities:
     get:
-      tags:
-        - container
-      summary: Inspect a container by ID
-      parameters:
-      - name: id
-        in: path
+      summary: List local containers with full IDs and display names
+      responses:
+        '200': { description: Container identities including stopped containers }
+  /api/docker/container/{id}/writable-layer:
+    parameters: [{ $ref: '#/components/parameters/ContainerHistoryId' }]
+    get:
+      summary: Measure the selected container writable layer
+      responses:
+        '200': { description: Decimal byte count or null when the Engine omits size. Includes identity and observation time. }
+        '404': { description: Container no longer exists }
+  /api/docker/container/stats:
+    post:
+      summary: Read one bounded Linux Engine statistics sample for an immutable ID or its 12-character prefix
+      requestBody:
         required: true
-        description: Container ID
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, token]
+              properties:
+                id: { type: string, pattern: '^(?:[a-f0-9]{12}|[a-f0-9]{64})$' }
+                token: { type: string, format: uuid, description: Random version 4 UUID unique to this read }
+      responses:
+        '200': { description: A timestamped sample or null for an unavailable execution. Byte and task counts are decimal strings. Missing fields are null. }
+        '404': { description: Container disappeared }
+        '409': { description: Cancelled or duplicate request }
+        '503': { description: Collection busy or Engine unavailable }
+  /api/docker/container/stats/cancel:
+    post:
+      summary: Cancel a single guest statistics read with its request token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token]
+              properties: { token: { type: string, format: uuid } }
+      responses:
+        '204': { description: Cancellation acknowledged }
+  /api/docker/container/{id}/inspect:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: Inspect a container by ID or name
+      responses:
+        '200': { $ref: '#/components/responses/Inspection' }
+  /api/docker/container/start:
+    post:
+      summary: Start a container
+      requestBody: { $ref: '#/components/requestBodies/ContainerId' }
+      responses:
+        '201': { description: Container started }
+  /api/docker/container/stop:
+    post:
+      summary: Stop a container
+      requestBody: { $ref: '#/components/requestBodies/ContainerId' }
+      responses:
+        '203': { description: Container stopped }
+  /api/docker/container/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete:
+      summary: Remove a container
+      responses:
+        '204': { description: Container removed }
+  /api/docker/container/logs:
+    get:
+      summary: Read timestamped stdout and stderr for selected containers
+      parameters:
+        - { name: containerNames, in: query, required: true, schema: { type: string }, description: Comma-separated selectors }
+        - { name: start, in: query, schema: { type: string } }
+        - { name: stop, in: query, schema: { type: string } }
+        - { name: offset, in: query, schema: { type: integer, minimum: -840, maximum: 840 }, description: "Minutes west of UTC for returned wall-clock timestamps and zone-less input bounds. Defaults to UTC. Explicit input zones are honored." }
+      responses:
+        '200': { description: "Arrays named stdout and stderr with containerName, timeStamp and logMsg per record" }
+
+  /api/docker/image:
+    get:
+      summary: List local Docker images
       responses:
         '200':
-          description: Container details
+          description: Docker rows enriched with the repository and tag joined as ScanName
           content:
             application/json:
               schema:
-                $ref: 
-
-  /api/docker/container/start:
-    post:
-      tags:
-        - container
-      summary: Start a container
-      requestBody:
-        description: Container start parameters
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                containerId:
-                  type: string
-                  description: ID of the container to start
-      responses:
-        '200':
-          description: Container started
-
-  /api/docker/container/stop:
-    post:
-      tags:
-        - container
-      summary: Stop a container
-      requestBody:
-        description: Container stop parameters
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                containerId:
-                  type: string
-                  description: ID of the container to stop
-      responses:
-        '200':
-          description: Container stopped
-
-  /api/docker/container/{id}:
-    delete:
-      tags:
-        - container
-      summary: Delete a container by ID
-      parameters:
-      - name: id
-        in: path
-        required: true
-        description: Container ID
-      responses:
-        '204':
-          description: Container deleted
-
-  # Image endpoints
-  /api/docker/image:
-    get:
-      tags:
-        - image
-      summary: List all images
-      responses:
-        '200':
-          description: List of images
-
+                type: array
+                items:
+                  type: object
+                  required: [ID, Repository, Tag, ScanName]
+                  properties:
+                    ID: { type: string }
+                    Repository: { type: string }
+                    Tag: { type: string }
+                    ScanName: { type: string }
   /api/docker/image/{id}:
-    get:
-      tags:
-        - image
-      summary: Get image by ID
-      parameters:
-      - name: id
-        in: path
-        required: true
-        description: Image ID
-      responses:
-        '200':
-          description: Image details
-
+    parameters: [{ $ref: '#/components/parameters/Id' }]
     delete:
-      tags:
-        - image
-      summary: Delete an image by ID
-      parameters:
-      - name: id
-        in: path
-        required: true
-        description: Image ID
+      summary: Force-remove an image
       responses:
-        '204':
-          description: Image deleted
-
+        '204': { description: Image removed }
+  /api/docker/image/{id}/inspect:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: Inspect an image, including one named history
+      responses:
+        '200': { $ref: '#/components/responses/Inspection' }
   /api/docker/image/run:
     post:
-      tags:
-        - image
-      summary: Run an image
+      summary: Run an image in a named container
       requestBody:
-        description: Image run parameters
         required: true
         content:
           application/json:
             schema:
               type: object
+              required: [imageName, containerName]
               properties:
-                imageId:
-                  type: string
-                  description: ID of the image to run
+                imageName: { type: string }
+                tag: { type: string }
+                containerName: { type: string }
       responses:
-        '200':
-          description: Image ran
+        '201': { description: Command completed }
+  /api/docker/image/scan:
+    post:
+      summary: Read a cached package-scoped OSV result or share verified discovery and matching
+      requestBody: { $ref: '#/components/requestBodies/Scan' }
+      responses:
+        '200': { $ref: '#/components/responses/Scan' }
+        '404': { description: The selected image was removed }
+        '409': { description: The image or scan revision changed. Refresh and retry. }
+        '502': { description: Invalid or excessive scanner output }
+        '503': { description: Scan capacity unavailable or server shutting down }
+        '504': { description: Command deadline exceeded }
+  /api/docker/image/rescan:
+    post:
+      summary: Force a new scan revision and supersede equivalent pending work
+      requestBody: { $ref: '#/components/requestBodies/Scan' }
+      responses:
+        '200': { $ref: '#/components/responses/Scan' }
+        '404': { description: The selected image was removed }
+        '409': { description: The image or scan revision changed. Refresh and retry. }
+        '502': { description: Invalid or excessive scanner output }
+        '503': { description: Scan capacity unavailable or server shutting down }
+        '504': { description: Command deadline exceeded }
+  /api/docker/image/savescan:
+    post:
+      summary: Save the validated OSV batch to SQLite
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [timeStamp, imagesList]
+              properties:
+                timeStamp: { type: string }
+                imagesList: { type: array, items: { type: object } }
+      responses:
+        '200': { description: Saved acknowledgement including the new record ID }
+        '503': { description: Write could not be confirmed }
+  /api/docker/image/history/osv:
+    get:
+      summary: Read persisted scan records
+      parameters: [{ $ref: '#/components/parameters/Before' }]
+      responses:
+        '200': { description: Page of saved OSV batch identities and capture times }
+        '503': { description: Scan history unavailable }
 
-  # Network endpoints
+  /api/docker/image/history/osv/summary:
+    get:
+      summary: Page projected OSV severity counts for the comparison chart
+      parameters: [{ $ref: '#/components/parameters/Before' }]
+      responses:
+        '200': { description: A bounded page with comparability indicators and cursor }
+        '503': { description: Scan history unavailable }
+  /api/docker/image/history/osv/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: Open one saved OSV batch
+      responses:
+        '200': { description: Saved report with package coverage and provenance }
+        '404': { description: Record unavailable }
+        '503': { description: Scan history unavailable }
+  /api/docker/monitoring:
+    get:
+      summary: Read collector status, available series and alert readings
+      responses:
+        '200': { description: Collector status and local source inventory }
+  /api/docker/monitoring/{id}:
+    parameters: [{ $ref: '#/components/parameters/ContainerHistoryId' }]
+    get:
+      summary: Read bounded container metric history
+      parameters:
+        - { $ref: '#/components/parameters/HistoryHours' }
+        - { name: metric, in: query, required: true, schema: { type: string, enum: [cpu, memory, working, pids, rx, tx, rd, wr, rss, memoryLimit, swapBytes] } }
+      responses:
+        '200': { $ref: '#/components/responses/HistoryRange' }
+  /api/docker/monitoring/linux:
+    get:
+      summary: Read bounded Linux environment metric history
+      parameters:
+        - { $ref: '#/components/parameters/HistoryHours' }
+        - { name: metric, in: query, required: true, schema: { type: string, enum: [cpuBusy, ramUsed, ramAvailable, ramFree, ramCache, ramBuffers, ramOther, swapUsed, load, readRate, writeRate, ioBusy, netRx, netTx, dataUsed] } }
+      responses:
+        '200': { $ref: '#/components/responses/HistoryRange' }
+  /api/docker/monitoring/interfaces/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, pattern: '^if-[dv]-(?:[a-f0-9]{2}){1,15}$' } }
+    get:
+      summary: Read received or transmitted bytes per second for an observed interface
+      parameters:
+        - { $ref: '#/components/parameters/HistoryHours' }
+        - { name: metric, in: query, required: true, schema: { type: string, enum: [rx, tx] } }
+      responses:
+        '200': { $ref: '#/components/responses/HistoryRange' }
+  /api/docker/monitoring/snapshots:
+    get:
+      summary: List saved native snapshots
+      parameters: [{ $ref: '#/components/parameters/Before' }]
+      responses:
+        '200': { description: Page of capture times and stable snapshot IDs }
+    post:
+      summary: Save current container and Linux environment readings or a Linux-only snapshot
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: { scope: { type: string, enum: [linux-environment] } }
+      responses:
+        '201': { description: Saved ID and capture time }
+        '409': { description: Complete current collection unavailable }
+        '503': { description: Source unavailable or write unconfirmed }
+  /api/docker/monitoring/snapshots/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      summary: Read a saved snapshot by stable record ID
+      responses:
+        '200': { description: Captured Linux environment or full collection with source and time }
+        '404': { description: Snapshot unavailable }
   /api/docker/network:
     get:
-      tags:
-        - network
-      summary: List all networks
+      summary: List networks excluding host and none
       responses:
-        '200':
-          description: List of networks
-    delete:
-      tags:
-        - network
-      summary: Delete all networks
-      responses:
-        '204':
-          description: Networks deleted
+        '200': { description: Docker network rows with ID and Name }
     post:
-      tags:
-        - network
       summary: Create a network
       requestBody:
-        description: Network creation parameters
         required: true
         content:
           application/json:
             schema:
               type: object
-              properties:
-                networkName:
-                  type: string
-                  description: Name of the network to create
+              required: [networkName]
+              properties: { networkName: { type: string } }
       responses:
-        '201':
-          description: Network created
-
-
-  /api/docker/network/{id}:
+        '201': { $ref: '#/components/responses/NetworkChange' }
+  /api/docker/network/prune:
     delete:
-      tags:
-        - network
-      summary: Delete a network by ID
-      parameters:
-      - name: id
-        in: path
-        required: true
-        description: Network ID
+      summary: Prune unused networks
       responses:
-        '204':
-          description: Network deleted
-
+        '204': { description: Command completed }
+  /api/docker/network/resource/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    delete:
+      summary: Remove one selected network, including a network named prune
+      responses:
+        '200': { $ref: '#/components/responses/NetworkChange' }
   /api/docker/network/container:
-    post:
-      tags:
-        - network
-      summary: Add container to network
-      requestBody:
-        description: Container to network parameters
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                containerId:
-                  type: string
-                  description: ID of the container to add
-                networkId:
-                  type: string
-                  description: ID of the network
+    get:
+      summary: List network memberships including empty networks
       responses:
         '200':
-          description: Container added to network
-
-  /api/docker/network/{id}/container/{containerId}:
-    delete:
-      tags:
-        - network
-      summary: Remove container from network by IDs
-      parameters:
-      - name: id
-        in: path
+          description: IDs identify networks and attached containers independently of display names.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [networkId, networkName, containers]
+                  properties:
+                    networkId: { type: string, pattern: '^(?:[a-f0-9]{64}|[a-z0-9]{25})$' }
+                    networkName: { type: string }
+                    containers:
+                      type: array
+                      items:
+                        type: object
+                        required: [ID, Name]
+                        properties:
+                          ID: { type: string }
+                          Name: { type: string }
+                          EndpointID: { type: string }
+                          MacAddress: { type: string }
+                          IPv4Address: { type: string }
+                          IPv6Address: { type: string }
+    post:
+      summary: Connect a container to a network
+      requestBody:
         required: true
-        description: Network ID
-      - name: containerId
-        in: path
-        required: true
-        description: Container ID
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [networkName, containerName]
+              properties: { networkName: { type: string }, containerName: { type: string } }
       responses:
-        '204':
-          description: Container removed from network
-
-  # Volume endpoints
+        '201': { description: Container connected }
+  /api/docker/network/removeContainer:
+    delete:
+      summary: Disconnect a container from a network
+      parameters:
+        - { name: networkName, in: query, required: true, schema: { type: string } }
+        - { name: containerName, in: query, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Container disconnected }
   /api/docker/volume:
     get:
-      tags:
-        - volume
-      summary: List all volumes
+      summary: List volumes
       responses:
-        '200':
-          description: List of volumes
-
+        '200': { description: Docker volume rows identified by Name }
   /api/docker/volume/{id}/containers:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
-      tags:
-        - volume
-      summary: List containers associated with volume by ID
-      parameters:
-      - name: id
-        in: path
-        required: true
-        description: Volume ID
+      summary: List all containers associated with a volume
       responses:
-        '200':
-          description: List of containers for a volume
-
-  /api/docker/volume/remove:
-    post:
-      tags:
-        - volume
-      summary: Remove a volume
-      requestBody:
-        description: Volume removal parameters
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                volumeId:
-                  type: string
-                  description: ID of the volume to remove
-      responses:
-        '204':
-          description: Volume removed
-
-  # System endpoints
-  /api/docker/system:
+        '200': { $ref: '#/components/responses/Containers' }
+  /api/docker/volume/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
     delete:
-      tags:
-        - system
-      summary: Clear system (perhaps pruning unused resources?)
+      summary: Remove a volume
       responses:
-        '204':
-          description: System cleared
+        '204': { description: Volume removed }
+  /api/docker/system/target:
+    get:
+      summary: Check whether the selected Engine target is supported
+      responses:
+        '200': { description: Object containing the boolean unsupported flag }
+  /api/docker/system/resources:
+    get:
+      summary: Read the local Linux Engine resource summary
+      responses:
+        '200': { description: Resources object or null for unavailable readings }
+  /api/docker/system/data-capacity:
+    get:
+      summary: Read the filesystem capacity at the Docketeer data directory
+      responses:
+        '200': { description: Capacity with decimal byte counts or null for unavailable readings }
+  /api/docker/system/prune:
+    delete:
+      summary: Prune unused Docker resources
+      responses:
+        '204': { description: Command completed }
 
-# components:
-#   schemas:
+components:
+  parameters:
+    ContainerHistoryId: { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }
+    HistoryHours: { name: hours, in: query, required: true, schema: { type: integer, enum: [1, 24, 168, 720] } }
+    Before: { name: before, in: query, description: Opaque continuation cursor from the previous page, schema: { type: string } }
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+  requestBodies:
+    ContainerId:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id]
+            properties: { id: { type: string } }
+    Scan:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [scanName, timeStamp, disclosure]
+            properties: { disclosure: { type: string, enum: [osv-package-metadata] }, scanName: { type: string }, timeStamp: { type: string }, imageId: { type: string, description: Selected Docker image ID } }
+  responses:
+    HistoryRange:
+      description: Time range with timestamped series segments, sample counts and nullable readings
+    Inspection:
+      description: Docker inspection object for the selected resource
+      content:
+        application/json:
+          schema: { type: object }
+    Containers:
+      description: Array of Docker container rows
+      content:
+        application/json:
+          schema:
+            type: array
+            items:
+              type: object
+              required: [ID, Names]
+              properties: { ID: { type: string }, Names: { type: string } }
+    NetworkChange:
+      description: Network create or removal acknowledgement
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [hash]
+            properties: { hash: { type: string } }
+    Scan:
+      description: >
+        Fields everything (package-scoped OSV findings), vulnerabilites (severity counts, historical spelling),
+        timeStamp, scanId, saved and provenance. Provenance identifies the selected image, archive,
+        platform, discovery and completion times and the limitations of package matching.

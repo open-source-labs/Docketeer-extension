@@ -1,0 +1,2 @@
+.graphContainer { display: grid; place-items: center; }
+.pieCanvas { width: min(100%, 24rem, 58vh); }

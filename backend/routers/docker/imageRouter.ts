@@ -1,125 +1,58 @@
-import express, { Router, Request, Response, NextFunction } from 'express';
-import imageController from '../../controllers/docker/imagesController';
-import cacheController from '../../controllers/docker/cacheController';
-import mongoController from '../../controllers/docker/mongoController';
-import { exec } from 'child_process';
+import { Router, type RequestHandler } from 'express';
+import { commandInput, historyRecordId, imageReference, imageTag, newContainerName, scanTime } from '../../commandInput';
+import type { ScanResult } from '../../contracts/scan';
+import { runImage } from '../../controllers/docker/runImage';
+import { engineJson, engineRequest } from '../../controllers/docker/engine';
+import { isRecord } from '../../contracts/record';
+import { CommandError } from '../../controllers/operation';
+import { inspectResource, listImages } from '../../controllers/docker/inventory';
+import { scanImage } from '../../controllers/osv/scan';
+import { saveScan, osvHistory, osvHistoryEntry } from '../../controllers/docker/scanHistory';
 
 const router = Router();
-router.use(express.json());
 
-/**
- * @abstract Get current Docker images from user's docker and update Grype's DB
- * @todo
- * @param
- * @returns
- */
-router.get('/', cacheController.checkCacheGrypeDb, imageController.getImages, imageController.dbStatus, cacheController.setCacheGrypeDb, (req, res) => {
-  return res.status(200).json(res.locals.images);
+router.get('/', commandInput(), async (_req, res) => {
+  const images = await listImages(res);
+  for (const image of images) {
+    image.ScanName = image.Repository + ':' + image.Tag;
+  }
+  res.json(images);
 });
 
-/**
- * @abstract Check if image vulnerabilities are in the cache, if not perform a Grype scan
- * @todo
- * @param
- * @returns
- */
-
-//when the user first opens the page
-//when the user refreshes the page and gets the cache result as well
-router.post("/scan", cacheController.checkCacheScan, imageController.scanImages, cacheController.setCacheScan, (req, res) => {
-    return res.status(200).json({
-      vulnerabilites: res.locals.vulnerabilites,
-      everything: res.locals.everything,
-      timeStamp: res.locals.timeStamp,
-      saved: res.locals.saved,
-    });
-  }
-);
-
-/**
- * @abstract Scans an using Grype CLI and summarizes the report's vulnerabilities by severity
- * @todo
- * @param req.body.scanName
- * @returns count of vulnerabilities in this format: {
-    "Low": 19,
-    "Medium": 11,
-    "Negligible": 3
+const scanInput = commandInput({ body: { scanName: imageReference, timeStamp: scanTime,
+  disclosure: value => value===undefined || value==='osv-package-metadata',
+  imageId: value => value === undefined || (typeof value === 'string' && /^(?:sha256:)?[a-f0-9]{12,64}$/.test(value)) } });
+function scan(force: boolean): RequestHandler<{}, ScanResult, { scanName: string; timeStamp: string; imageId?: string; disclosure?:string }> {
+  return async (req, res) => {
+    if (req.body.disclosure!=='osv-package-metadata') throw new CommandError(400,'Confirm package metadata disclosure to Google OSV before scanning.');
+    const { scanName, timeStamp, imageId } = req.body;
+    res.json(await scanImage(scanName, timeStamp, imageId, force, res));
+  };
 }
- */
+router.post('/scan', scanInput, scan(false));
+router.post('/rescan', scanInput, scan(true));
+router.post('/savescan', saveScan);
+router.get('/history/osv',osvHistory(false));
+router.get('/history/osv/summary',osvHistory(true));
+router.get('/history/osv/:id',commandInput({params:{id:historyRecordId}}),osvHistoryEntry);
 
-//for when getScan or RESCAN button is hit
-router.post('/rescan', imageController.scanImages, cacheController.setCacheScan, (req, res) => {
-  return res.status(200).json({
-    vulnerabilites: res.locals.vulnerabilites,
-    everything: res.locals.everything,
-    timeStamp: res.locals.timeStamp,
-    saved: false,
+router.get('/:id/inspect', commandInput({ params: { id: imageReference } }), inspectResource('image'));
+const validPort = (port: unknown) => typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535;
+router.post('/run', commandInput({ body: { imageName: imageReference, tag: value => value === undefined || imageTag(value), containerName: newContainerName, ports: value => value === undefined || (isRecord(value) && Object.keys(value).length === 2 && validPort(value.host) && validPort(value.container)), detached: value => value === undefined || typeof value === 'boolean' } }),
+  async (req, res) => {
+    const { imageName, tag, containerName } = req.body;
+    const reference = tag === undefined ? imageName : imageName + ':' + tag;
+    if (!imageReference(reference)) return res.status(400).json({ error: 'Invalid image reference' });
+    await runImage(res, containerName, reference, req.body.detached === true, req.body.ports);
+    return res.sendStatus(201);
   });
-});
-
-/**
- * @abstract
- * @todo Save the scan to MongoDB
- * @param req.body
- * @returns saved Object sent from the frontend to console.log out to test
- */
-router.post('/savescan', mongoController.saveScan, cacheController.setCachedSave, (req, res) => {
-  return res.status(200).json({
-    printSavedScan: res.locals.savedScan,
-    saved: res.locals.saved,
-  });
-});
-
-/**
- * @abstract
- * @todo get scan to MongoDB
- * @param req.body
- * @returns saved Object sent from the frontend to console.log out to test
- */
-router.get('/history', mongoController.getHistory, (req, res) => {
-  return res.status(200).json(res.locals.history);
-});
-
-/**
- * @abstract
- * @todo Open CVE link from Modal - Learn More
- * @param req.body.link
- * @returns status 200
- */
-router.post(
-  '/openlink', (req, res) => {
-    const { link } = req.body;
-    exec(`open ${link}`, (error, stdout, stderr) => {
-      if (error) {
-				console.error(`exec error: ${error}`);
-				return;
-			}
-    })
-     return res.sendStatus(200);
+router.delete<{ id: string }>('/:id', commandInput({ params: { id: imageReference } }), async (req, res) => {
+  const result = engineJson(await engineRequest(res, 'DELETE', '/images/' + encodeURIComponent(req.params.id) + '?force=1', [200]));
+  if (!Array.isArray(result) || !result.length || !result.every(row => isRecord(row) &&
+      (typeof row.Deleted === 'string' || typeof row.Untagged === 'string'))) {
+    throw new CommandError(502, 'Invalid image removal acknowledgement. Check image state before retrying.');
   }
-);
-
-
-/**
- * @abstract
- * @todo Move buildContainerFromImage to the containercontroller
- * @param req.body.name
- * @param req.body.tag
- * @returns containers
- */
-router.post('/run', imageController.buildContainerFromImage, (req, res) => {
-  return res.sendStatus(201);
-});
-
-
-/**
- * @abstract
- * @todo
- * @param
- * @returns
- */
-router.delete('/:id', imageController.removeImage, (req, res) => {
-  return res.sendStatus(204);
+  res.sendStatus(204);
 });
 
 export default router;

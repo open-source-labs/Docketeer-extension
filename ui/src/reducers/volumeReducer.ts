@@ -1,55 +1,49 @@
-import { PayloadAction, createAsyncThunk, createSlice } from '@reduxjs/toolkit';
-import { VolumeStateType, VolumeObj, VolumeNameObj } from '../../ui-types';
-import { ContainerPS, VolumeType } from '../../../types';
-import Client from '../models/Client';
+import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import type { ContainerPS, VolumeType } from '../../../types';
+import { VolumeService } from '../models/docker/VolumeService';
 
-const initialState: VolumeStateType = {
-  volumes: [],
-  volumeContainersList: [],
-};
-
-export const getAllContainersOnVolumes = async () => {
-  const volumes = await Client.VolumeService.getAllVolumes();
-  const allVolsPromises = volumes.map(async (volume) => {
-    const containers = await Client.VolumeService.getContainersOnVolume(volume.Name);
-    return { volName: volume["Name"], containers: containers };
-  });
-
-  const allVols: VolumeObj[] = await Promise.all(allVolsPromises);
-  return allVols;
+interface VolumeState {
+  inventory: (VolumeType & { containers: ContainerPS[] })[];
+  inventoryRequest?: string;
 }
 
-export const fetchAllDockerVolumes = createAsyncThunk(
-  'volumes/setVolumes',
-  async () => {
-    const result = await Client.VolumeService.getAllVolumes();
-    return result;
-  }
-)
+const initialState: VolumeState = { inventory: [] };
 
 export const fetchAllContainersOnVolumes = createAsyncThunk(
   'volumes/setContainersOnVolumes',
-  getAllContainersOnVolumes
-)
+  async (_, { signal }) => {
+    const volumes = await VolumeService.getAllVolumes(signal);
+    return Promise.all(volumes.map(async volume => ({
+      ...volume,
+      containers: await VolumeService.getContainersOnVolume(volume.Name, signal),
+    })));
+  },
+);
 
-export const volumeSlice = createSlice({
+const volumeSlice = createSlice({
   name: 'volumes',
   initialState,
   reducers: {
-    removeVolume: (state, action: PayloadAction<string>) => {
-      state.volumeContainersList = state.volumeContainersList.filter(element => {
-        element.volName !== action.payload
-      })
-    }
+    removeVolume(state, { payload }: PayloadAction<string>) {
+      const index = state.inventory.findIndex(volume => volume.Name === payload);
+      if (index === -1) return;
+      state.inventory.splice(index, 1);
+      delete state.inventoryRequest;
+    },
   },
   extraReducers(builder) {
     builder
-      .addCase(fetchAllDockerVolumes.fulfilled, (state, action) => {
-        state.volumes = action.payload;
+      .addCase(fetchAllContainersOnVolumes.pending, (state, action) => {
+        state.inventoryRequest = action.meta.requestId;
       })
       .addCase(fetchAllContainersOnVolumes.fulfilled, (state, action) => {
-        state.volumeContainersList = action.payload;
-    })
+        if (state.inventoryRequest !== action.meta.requestId) return;
+        delete state.inventoryRequest;
+        state.inventory = action.payload;
+      })
+      .addCase(fetchAllContainersOnVolumes.rejected, (state, action) => {
+        if (state.inventoryRequest === action.meta.requestId) delete state.inventoryRequest;
+      });
   },
 });
 

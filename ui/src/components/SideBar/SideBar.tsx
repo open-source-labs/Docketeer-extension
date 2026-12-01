@@ -1,34 +1,29 @@
 import React from 'react';
-import styles from './SideBar.module.scss';
-import { NavLink } from 'react-router-dom';
+import styles from './SideBar.module.css';
+import { NavLink } from 'react-router';
+
+import controls from '../global.module.css';
 
 interface SideBarProps {
-  isOpen: boolean;
-  prune: (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>) => void;
+  animateStarfield: boolean;
+  onStarfieldChange: (enabled: boolean) => void;
   toggleSideBar: (e: React.MouseEvent) => void;
 }
 
-const SideBar = ({ isOpen, prune, toggleSideBar }: SideBarProps): React.JSX.Element => {
-  const sidebarConditional = isOpen
-    ? `${styles.SideBar} ${styles['sidebar-open']}`
-    : `${styles.SideBar} ${styles['sidebar-closed']}`;
-
+const SideBar = ({ toggleSideBar, animateStarfield, onStarfieldChange }: SideBarProps): React.JSX.Element => {
   return (
-    <div
-      style={{ width: isOpen ? 'fit-content' : '0px' }}
-      className={sidebarConditional}
-      data-testid='sidebar'
-    >
+    <div className={styles.SideBar} data-testid="sidebar">
+      <div className={styles.primaryPages}>
+        {['/images', '/containers', '/metrics'].map((path, index) => (
+          <NavLink key={path} to={path} end onClick={toggleSideBar}
+            className={({ isActive }) => isActive ? styles.active : styles.navButton}>
+            {['Images', 'Containers', 'Metrics'][index]}
+          </NavLink>
+        ))}
+      </div>
       <div>
-        <NavLink
-          className={({ isActive }) =>
-            isActive ? styles.active : styles.navButton
-          }
-          to="/metrics"
-          onClick={toggleSideBar}
-        >
-          CONTAINER METRICS
-        </NavLink>
+        <NavLink to="/network" onClick={toggleSideBar}
+          className={({ isActive }) => isActive ? styles.active : styles.navButton}>Networks</NavLink>
       </div>
       <div>
         <NavLink
@@ -38,18 +33,7 @@ const SideBar = ({ isOpen, prune, toggleSideBar }: SideBarProps): React.JSX.Elem
           to="/snapshots"
           onClick={toggleSideBar}
         >
-          SNAPSHOTS
-        </NavLink>
-      </div>
-      <div>
-        <NavLink
-          className={({ isActive }) =>
-            isActive ? styles.active : styles.navButton
-          }
-          to="/K8Metrics"
-          onClick={toggleSideBar}
-        >
-          KUBERNETES METRICS
+          Snapshots
         </NavLink>
       </div>
       <div>
@@ -60,7 +44,7 @@ const SideBar = ({ isOpen, prune, toggleSideBar }: SideBarProps): React.JSX.Elem
           to="/volume"
           onClick={toggleSideBar}
         >
-          VOLUMES
+          Volumes
         </NavLink>
       </div>
       <div>
@@ -71,7 +55,7 @@ const SideBar = ({ isOpen, prune, toggleSideBar }: SideBarProps): React.JSX.Elem
           to="/logs"
           onClick={toggleSideBar}
         >
-          PROCESS LOGS
+          Process logs
         </NavLink>
       </div>
       <div>
@@ -82,14 +66,14 @@ const SideBar = ({ isOpen, prune, toggleSideBar }: SideBarProps): React.JSX.Elem
           to="/configuration"
           onClick={toggleSideBar}
         >
-          CONFIGURATIONS
+          Configurations
         </NavLink>
       </div>
-      <div>
-        <a className={styles.navButton} onClick={(e) => prune(e)}>
-          PRUNE
-        </a>
-      </div>
+      <label className={styles.starfield}>
+        Animate starfield
+        <input type="checkbox" role="switch" className={controls.toggle} checked={animateStarfield}
+          onChange={event => onStarfieldChange(event.target.checked)} />
+      </label>
     </div>
   );
 };
