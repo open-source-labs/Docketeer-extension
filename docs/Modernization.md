@@ -29,6 +29,8 @@ On November 29, the production images examined in that review each returned one 
 
 **December 5 follow-up.** OpenSSL released 3.5.10 on December 1, and Debian published `3.5.10-1~deb13u1` through trixie-security on December 4. The updated Distroless Node 26 production base includes Debian’s patched shared library on AMD64 and ARM64. The Node 26.14.0 executable still reports its embedded OpenSSL as 3.5.9. Node’s OpenSSL upgrade landed in source, and the project announced security releases on or shortly after December 9. Verify the embedded version separately when qualifying a later runtime. [OpenSSL release notes](https://openssl-library.org/news/openssl-3.5-notes/) · [Debian security advisory](https://security-tracker.debian.org/tracker/DSA-6682-1) · [Node security release announcement](https://nodejs.org/en/blog/vulnerability/december-2026-security-releases)
 
+The December 5 production rescan (build revision `55dc8265`) queried 268 discovered package coordinates per architecture. Against a same-day scan with the previous pin, AMD64 and ARM64 each cleared 14 Debian OpenSSL matches (nine high, three medium, and two unknown). Each updated scan returned one critical, six high, 13 medium, three low, and five unknown matches. Two medium matches remain in Debian OpenSSL. The remaining critical and high matches are in glibc and the GCC runtime. The discovered-package scan does not assess Node’s embedded OpenSSL. Both architectures passed production startup and shutdown checks, with ARM64 under emulation.
+
 ## Release blockers
 
 | Before public release | Evidence needed |
