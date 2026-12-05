@@ -35,14 +35,14 @@ browser-logs:
 	DESKTOP_PLUGIN_IMAGE="$(DEV_IMAGE)" $(BROWSER) logs --tail=100 docketeer
 
 verify-dev:
-	python3 -B test/sidecars/development.py "$(DEV_IMAGE)"
+	python3 -B tests/qualification/development.py "$(DEV_IMAGE)"
 
 verify-prod:
 	sh extension/smoke-image.sh "$(IMAGE)" "$(or $(ARCH),$(shell docker image inspect --format '{{.Architecture}}' "$(IMAGE)"))"
-	python3 -B test/sidecars/sqlite_api.py "$(IMAGE)"
-	python3 -B test/sidecars/engine_routes.py "$(IMAGE)"
-	python3 -B test/sidecars/context_target.py "$(IMAGE)"
-	python3 -B test/sidecars/monitoring.py "$(IMAGE)"
+	python3 -B tests/qualification/sqlite_api.py "$(IMAGE)"
+	python3 -B tests/qualification/engine_routes.py "$(IMAGE)"
+	python3 -B tests/qualification/context_target.py "$(IMAGE)"
+	python3 -B tests/qualification/monitoring.py "$(IMAGE)"
 
 package verify-native verify-native-local:
 	node extension/release.cjs "$@" "$(VERSION)"

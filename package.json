@@ -8,8 +8,8 @@
     "test": "jest --runInBand",
     "test:backend": "jest --runInBand --selectProjects backend",
     "test:ui": "jest --runInBand --selectProjects ui",
-    "test:compose": "node test/compose.mjs",
-    "test:proxy": "npm run build --prefix backend && node test/vite-proxy.mjs"
+    "test:compose": "node tests/integration/compose.mjs",
+    "test:proxy": "npm run build --prefix backend && node tests/integration/vite-proxy.mjs"
   },
   "devDependencies": {
     "@testing-library/react": "16.3.3",

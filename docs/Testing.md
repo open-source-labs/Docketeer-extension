@@ -1,5 +1,9 @@
 # Verification
 
+Jest suites and their shared setup live in `tests/jest/`. Standalone checks for
+Compose, the browser proxy, SQLite, and OSV live in `tests/integration/`.
+Checks that run against a built Docker image live in `tests/qualification/`.
+
 Use Node 26.14.0 and the root, backend and UI locks. Run from the repository root.
 
 ```sh
@@ -10,10 +14,10 @@ npm run verify
 npm test -- --randomize --seed=42027
 npm run test:proxy
 npm run test:compose
-node test/osv-service.cjs
-node test/monitor-history.cjs
-node test/sqlite-wal.cjs
-python3 -B test/package-archive.py
+node tests/integration/osv-service.cjs
+node tests/integration/monitor-history.cjs
+node tests/integration/sqlite-wal.cjs
+python3 -B tests/integration/package-archive.py
 ```
 
 The application gate includes type-aware lint, both application builds and randomized backend/UI tests. Both TypeScript projects include all application sources and use strict checking. The Express tests cover validation, browser and guest transport isolation, live Unix HTTP fixtures, mutation acknowledgements, cancellation and scheduler limits. Additional compiled tests cover OSV responses and outage handling, historical rates and retention, SQLite WAL isolation, backup and recovery.
@@ -27,9 +31,9 @@ Capture Docker context, containers, creation/start/finish state, image reference
 ```sh
 make build-prod IMAGE=your-unused-fixture:local
 make verify-prod IMAGE=your-unused-fixture:local
-python3 -B test/sidecars/scanner_gate.py your-unused-fixture:local
-python3 -B test/sidecars/scanner_gate.py your-unused-fixture:local --check-failure-cleanup
-python3 -B test/sidecars/monitoring.py your-unused-fixture:local --browser
+python3 -B tests/qualification/scanner_gate.py your-unused-fixture:local
+python3 -B tests/qualification/scanner_gate.py your-unused-fixture:local --check-failure-cleanup
+python3 -B tests/qualification/monitoring.py your-unused-fixture:local --browser
 ```
 
 The browser fixture requires Chrome and playwright-core. Run it on an otherwise quiet fixture network with the localhost test port available. Verify the narrow and wide charts, numerical table, saved snapshot selection and external requests. The scanner gate uses public synthetic package metadata with explicit OSV disclosure. Check affected, patched and unsupported coverage, deduplication, cancellation, outage, cleanup, persisted restart, and a forced fresh match. Exercise SIGTERM during a real export. The separate fixture-failure control interrupts verification after observing a real job and checks that recovery removes its staging volume. A failed recovery keeps the fixture’s labelled receipt volume for inspection and preserves the original test failure. Compare the final inventory to the original.

@@ -173,7 +173,7 @@ async function verifyNative(version, temp, localOnly) {
     }
     run('sh', ['extension/smoke-image.sh', image, arch]);
     // Use a fresh synthetic public package fixture to check the scanner shipped in this archive.
-    run('python3', ['-B', 'test/sidecars/scanner_gate.py', image]);
+    run('python3', ['-B', 'tests/qualification/scanner_gate.py', image]);
     assert.equal(await digest(archive), sha, 'Candidate changed during verification');
     const record = { arch, version, revision: rev, archiveSha256: sha, manifest: descriptors[arch], scanner: 'osv-2.7.1' };
     if (localOnly) record.scope = 'local-runtime';

@@ -17,9 +17,9 @@ jobs:
       - run: npm ci --ignore-scripts && npm ci --ignore-scripts --prefix backend && npm ci --ignore-scripts --prefix ui
       - run: npm run verify
       - run: npm test -- --randomize
-      - run: node test/sqlite-wal.cjs && node test/monitor-history.cjs && node test/osv-service.cjs
+      - run: node tests/integration/sqlite-wal.cjs && node tests/integration/monitor-history.cjs && node tests/integration/osv-service.cjs
       - run: npm run test:proxy && npm run test:compose
-      - run: python3 -B test/package-archive.py
+      - run: python3 -B tests/integration/package-archive.py
   package:
     name: Native Linux package · ${{ matrix.arch }}
     strategy:
@@ -51,7 +51,7 @@ jobs:
           diff -u <(echo ./backend/server.ts) <(find . -type f | LC_ALL=C sort)
       - run: make build-prod IMAGE=docketeer-fixture:ci
       - run: make verify-prod IMAGE=docketeer-fixture:ci ARCH=${{ matrix.arch }}
-      - run: python3 -B test/sidecars/scanner_gate.py docketeer-fixture:ci
+      - run: python3 -B tests/qualification/scanner_gate.py docketeer-fixture:ci
       - run: make build-extension-dev DEV_IMAGE=docketeer-fixture:development
       - run: make verify-dev DEV_IMAGE=docketeer-fixture:development
       - name: Scan the exact native production image with a fresh security database
