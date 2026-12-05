@@ -19,7 +19,7 @@ async function verify(arch, mode) {
   assert.ok(['production', 'development'].includes(mode));
   assert.equal(process.platform, 'linux');
   assert.equal(process.arch, arch === 'amd64' ? 'x64' : 'arm64');
-  assert.equal(process.version, mode === 'production' ? 'v26.13.1' : 'v26.14.0');
+  assert.equal(process.version, 'v26.14.0');
   for (const file of [process.execPath, '/usr/local/bin/osv-scanner']) {
     assert.equal(elfMachine(file), arch === 'amd64' ? 62 : 183, file);
   }
