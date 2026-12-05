@@ -36,7 +36,9 @@ python3 -B tests/qualification/scanner_gate.py your-unused-fixture:local --check
 python3 -B tests/qualification/monitoring.py your-unused-fixture:local --browser
 ```
 
-The browser fixture requires Chrome and playwright-core. Run it on an otherwise quiet fixture network with the localhost test port available. Verify the narrow and wide charts, numerical table, saved snapshot selection and external requests. The scanner gate uses public synthetic package metadata with explicit OSV disclosure. Check affected, patched and unsupported coverage, deduplication, cancellation, outage, cleanup, persisted restart, and a forced fresh match. Exercise SIGTERM during a real export. The separate fixture-failure control interrupts verification after observing a real job and checks that recovery removes its staging volume. A failed recovery keeps the fixture’s labelled receipt volume for inspection and preserves the original test failure. Compare the final inventory to the original.
+The browser fixture uses an installed Google Chrome and the root lock’s `playwright-core` development dependency. Keep `127.0.0.1:4000` available for the fixture. It verifies authenticated container, Linux and interface history, charts at 375 px and 1280 px, and comparison of two restored snapshots. It also checks for requests outside the fixture origin.
+
+The scanner gate uses public synthetic package metadata with explicit OSV disclosure. Check affected, patched and unsupported coverage, deduplication, cancellation, outage, cleanup, persisted restart, and a forced fresh match. Exercise SIGTERM during a real export. The separate fixture-failure control interrupts verification after observing a real job and checks that recovery removes its staging volume. A failed recovery keeps the fixture’s labelled receipt volume for inspection and preserves the original test failure. Compare the final inventory to the original.
 
 Build and run the development target on the same native host.
 
