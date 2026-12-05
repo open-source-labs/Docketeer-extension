@@ -20,7 +20,7 @@ node tests/integration/sqlite-wal.cjs
 python3 -B tests/integration/package-archive.py
 ```
 
-The application gate includes type-aware lint, both application builds and randomized backend/UI tests. Both TypeScript projects include all application sources and use strict checking. The Express tests cover validation, browser and guest transport isolation, live Unix HTTP fixtures, mutation acknowledgements, cancellation and scheduler limits. Additional compiled tests cover OSV responses and outage handling, historical rates and retention, SQLite WAL isolation, backup and recovery.
+The GitHub Actions workflow runs on manual dispatch and covers the application checks and native Linux package jobs. The Chrome check below runs separately. The application gate includes type-aware lint, both application builds and randomized backend/UI tests. The fixed-seed command above is available for a reproducible repeat. Both TypeScript projects include all application sources and use strict checking. The Express tests cover validation, browser and guest transport isolation, live Unix HTTP fixtures, mutation acknowledgements, cancellation and scheduler limits. Additional compiled tests cover OSV responses and outage handling, historical rates and retention, SQLite WAL isolation, backup and recovery.
 
 Render the production, Desktop development and browser Compose configurations. All use one persistent service. Inspect their mounts, network exposure and security options. Check all three locks with full and production-only npm audit, generate production SBOMs and review lock and image findings against a fresh vulnerability database. Never put a scan of a private image on a public service.
 

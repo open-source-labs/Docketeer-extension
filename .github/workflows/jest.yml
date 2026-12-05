@@ -16,7 +16,6 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts && npm ci --ignore-scripts --prefix backend && npm ci --ignore-scripts --prefix ui
       - run: npm run verify
-      - run: npm test -- --randomize
       - run: node tests/integration/sqlite-wal.cjs && node tests/integration/monitor-history.cjs && node tests/integration/osv-service.cjs
       - run: npm run test:proxy && npm run test:compose
       - run: python3 -B tests/integration/package-archive.py

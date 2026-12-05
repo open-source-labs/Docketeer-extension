@@ -10,7 +10,7 @@ The [modernization report](docs/Modernization.md) summarizes the architecture, m
 
 ## Run the development application
 
-Use Docker Desktop or a local Linux Docker Engine with Compose and Buildx. From this checkout run `make browser-dev`, then open `http://localhost:4000`. Use `make browser-logs` to find the **Browser token file** path for the current backend. In a private terminal, use the browser project's Compose service to read that file, then enter its contents in the Connect dialog. Keep the token private. It authorizes operations on the mounted Engine and rotates on restart.
+Use Docker Desktop or a local Linux Docker Engine with Compose and Buildx. From the repository root run `make browser-dev`, which selects the supported browser development configuration. Open `http://localhost:4000`. Use `make browser-logs` to find the **Browser token file** path for the current backend. In a private terminal, use the browser project's Compose service to read that file, then enter its contents in the Connect dialog. Keep the token private. It authorizes operations on the mounted Engine and rotates on restart.
 
 ```sh
 docker compose -p docketeer-modern-browser -f extension/docker-compose-browser.yaml exec -T docketeer cat /tmp/PATH_FROM_CURRENT_STARTUP_LOG

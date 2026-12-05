@@ -20,7 +20,7 @@ function updateToken(value: string) {
 
 function send(path: string, options: RequestInit, credential: string) {
   const origin = window.location.origin;
-  const url = new URL(path, origin);
+  const url = new URL(path, window.location.href);
   if (origin === 'null' || !path.startsWith('/api/') || url.origin !== origin || !url.pathname.startsWith('/api/')) {
     throw new Error('Invalid Docketeer API destination');
   }
