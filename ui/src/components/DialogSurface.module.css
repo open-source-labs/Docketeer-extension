@@ -19,8 +19,7 @@
 .centered {
   composes: surface;
   position: fixed;
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%);
+  inset: 0; margin: auto; height: fit-content;
   width: min(34rem, calc(100% - 2rem));
 }
 .header {

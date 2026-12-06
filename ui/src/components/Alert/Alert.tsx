@@ -1,5 +1,6 @@
 import DialogCloseButton from '../DialogCloseButton';
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import Overlay from '../Overlay';
 import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
 import { dismissNotice } from '../../reducers/alertReducer';
@@ -19,6 +20,22 @@ function Icon({ path }: { path: string }) {
   </svg>;
 }
 
+// Overlay portals mount directly under body. Keep an active notice reachable
+// when the browser makes the rest of the document inert.
+function watchDialogs(update: () => void) {
+  const observer = new MutationObserver(update);
+  observer.observe(document.body, { childList: true });
+  return () => observer.disconnect();
+}
+
+function noticeHost() {
+  return document.querySelector('body > dialog[open]') ?? document.body;
+}
+
+function NoticePortal({ children }: { children: ReactNode }) {
+  return createPortal(children, useSyncExternalStore(watchDialogs, noticeHost));
+}
+
 export default function Alert() {
   const dispatch = useAppDispatch();
   const notice = useAppSelector(state => state.alerts.notice);
@@ -32,12 +49,12 @@ export default function Alert() {
   }, [dispatch, notice]);
 
   if (!prompt) return notice && (
-    <div className={styles.notice} data-kind={notice.type}>
+    <NoticePortal><div className={styles.notice} data-kind={notice.type}>
       <Icon path={paths[notice.type]} />
       <p role={notice.type === 'error' ? 'alert' : 'status'}>{notice.text}</p>
       <button type="button" className={styles.dismiss} aria-label="Dismiss notification"
         onClick={() => dispatch(dismissNotice(notice.id))}>×</button>
-    </div>
+    </div></NoticePortal>
   );
 
   const respond = (answer: Parameters<typeof answerConfirmation>[1]) =>

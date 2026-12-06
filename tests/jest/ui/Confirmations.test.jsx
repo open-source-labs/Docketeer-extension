@@ -256,3 +256,16 @@ test('Containers creates the configured image only after submission', async () =
   await act(async () => start.resolve());
   expect(screen.getByText('Started container my-worker.')).toBeTruthy();
 });
+
+test('an existing toast stays dismissible inside a modal without closing the dialog', async () => {
+  desktopRequest(async () => []);
+  const { store } = renderDocketeer(<><Containers /><Alert /></>, { containers });
+  act(() => { store.dispatch(createAlert('Fixture notice', 30, 'info')); });
+  expect(screen.getByRole('status').textContent).toBe('Fixture notice');
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
+  const dialog = screen.getByRole('dialog');
+  await waitFor(() => expect(dialog.contains(screen.getByText('Fixture notice'))).toBe(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Dismiss notification' }));
+  expect(screen.queryByText('Fixture notice')).toBeNull();
+  expect(dialog.open).toBe(true);
+});
