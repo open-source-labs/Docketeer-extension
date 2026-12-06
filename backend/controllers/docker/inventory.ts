@@ -21,7 +21,7 @@ function bounded<T>(rows: Iterable<T>) {
   return result;
 }
 
-export async function listContainers(res: Response, scope: 'running' | 'stopped' | { volume: string }, includeSize: boolean) {
+export async function listContainers(res: Response, scope: 'running' | 'stopped' | { volume: string }, includeSize = true) {
   const filter = scope === 'stopped' ? { status: ['exited'] } : typeof scope === 'object' ? { volume: [scope.volume] } : undefined;
   const query = new URLSearchParams();
   if (includeSize) query.set('size', '1');
