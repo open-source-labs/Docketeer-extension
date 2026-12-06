@@ -1,15 +1,10 @@
-import { useState } from 'react';
 import styles from './ConnectOrDisconnect.module.css';
 
-export default function ConnectOrDisconnect({ connected, onChange }: { connected: boolean; onChange: () => Promise<void> }) {
-  const [pending, setPending] = useState(false);
-  async function changeMembership() {
-    setPending(true);
-    try { await onChange(); }
-    finally { setPending(false); }
-  }
+export default function ConnectOrDisconnect({ connected, disabled, onChange }: {
+  connected: boolean; disabled: boolean; onChange: () => Promise<void>;
+}) {
   return <div className={styles.connectOrDisconnectButton}>
-    <button className={connected ? styles.disconnect : styles.connect} disabled={pending} onClick={changeMembership}>
+    <button type="button" className={connected ? styles.disconnect : styles.connect} disabled={disabled} onClick={onChange}>
       {connected ? 'Disconnect' : 'Connect'}
     </button>
   </div>;

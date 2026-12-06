@@ -8,9 +8,24 @@
   border-radius: .75rem; background: var(--page-background);
 }
 .panel > p { max-width: 90ch; color: var(--secondary-text); }
-.info, .info button { display: inline-flex; align-items: center; justify-content: center; }
-.info button { width: 2rem; height: 2rem; padding: 0; border: 0; background: transparent; color: var(--accent-text); border-radius: 50%; }
+.info, .info :is(button, summary) { display: inline-flex; align-items: center; justify-content: center; }
+.info :is(button, summary) { width: 2rem; height: 2rem; padding: 0; border: 0; background: transparent; color: var(--accent-text); border-radius: 50%; cursor: pointer; }
+.info summary::-webkit-details-marker { display: none; }
 .info svg { flex: none; width: 1.15rem; height: 1.15rem; }
+.infoPopover {
+  max-inline-size: min(26rem, calc(100vw - 2rem)); max-block-size: calc(100dvh - 5rem);
+  padding: .75rem 1rem; border: 1px solid #75828e; border-radius: .5rem;
+  background: var(--raised-surface); color: var(--surface-text); font-size: .875rem; line-height: 1.5;
+  overflow: auto;
+}
+.info[open] .infoPopover { position: fixed; z-index: 101; inset: 4rem 1rem auto; margin-inline: auto; }
+@supports (position-area: block-end span-inline-end) {
+  .infoPopover[popover] {
+    inset: auto; margin: .3rem 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline;
+  }
+}
 .progressHeader, .inventoryHeading {
   display: flex; flex-wrap: wrap; justify-content: space-between;
   align-items: baseline; gap: .25rem 1rem;
@@ -32,6 +47,14 @@
 }
 .button:enabled:hover { background: #265782; }
 .button:disabled { background: transparent; color: var(--secondary-text); border-style: dashed; cursor: default; }
+.pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: .5rem; }
+.pagination button {
+  padding: .4rem .7rem; border: 1px solid #75828e; border-radius: .4rem;
+  background: var(--raised-surface); color: var(--surface-text);
+}
+.pagination button[aria-disabled="true"] { color: var(--secondary-text); background: transparent; cursor: default; }
+.pagination span { font-size: .9rem; color: var(--secondary-text); }
+.loadingImages { margin-block: 1rem; text-align: center; color: var(--secondary-text); }
 .ImagesCardsView {
   display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch;
 }

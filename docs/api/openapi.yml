@@ -12,11 +12,13 @@ paths:
   /api/docker/container/running:
     get:
       summary: List running containers. Networks, Labels and Ports are arrays of individual values.
+      parameters: [{ $ref: '#/components/parameters/ContainerListSize' }]
       responses:
         '200': { $ref: '#/components/responses/Containers' }
   /api/docker/container/stopped:
     get:
       summary: List containers with status exited. Docker formatter strings are preserved.
+      parameters: [{ $ref: '#/components/parameters/ContainerListSize' }]
       responses:
         '200': { $ref: '#/components/responses/Containers' }
   /api/docker/container/identities:
@@ -152,21 +154,37 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/Scan' }
         '404': { description: The selected image was removed }
-        '409': { description: The image or scan revision changed. Refresh and retry. }
+        '409': { description: Image or revision changed, or the request token was cancelled or already active }
         '502': { description: Invalid or excessive scanner output }
         '503': { description: Scan capacity unavailable or server shutting down }
         '504': { description: Command deadline exceeded }
   /api/docker/image/rescan:
     post:
-      summary: Force a new scan revision and supersede equivalent pending work
+      summary: Force fresh package matching and supersede pending work for the same tag
       requestBody: { $ref: '#/components/requestBodies/Scan' }
       responses:
         '200': { $ref: '#/components/responses/Scan' }
         '404': { description: The selected image was removed }
-        '409': { description: The image or scan revision changed. Refresh and retry. }
+        '409': { description: Image or revision changed, or the request token was cancelled or already active }
         '502': { description: Invalid or excessive scanner output }
         '503': { description: Scan capacity unavailable or server shutting down }
         '504': { description: Command deadline exceeded }
+  /api/docker/image/scan/cancel:
+    post:
+      summary: Cancel a Docker Desktop scan or rescan request by its per-request token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, format: uuid }
+      responses:
+        '204': { description: Cancellation accepted for the specified request }
+        '400': { description: Invalid cancellation token }
+        '503': { description: Pending cancellation capacity unavailable }
   /api/docker/image/savescan:
     post:
       summary: Save the validated OSV batch to SQLite
@@ -345,10 +363,37 @@ paths:
       summary: List volumes
       responses:
         '200': { description: Docker volume rows identified by Name }
+  /api/docker/volume/memberships:
+    get:
+      summary: List volumes with members from all container states, including stopped and created containers
+      responses:
+        '200':
+          description: Docker volume rows with an array of members for each volume
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [Name, containers]
+                  properties:
+                    Name: { type: string }
+                    containers:
+                      type: array
+                      items:
+                        type: object
+                        required: [ID, Names, State, Status]
+                        properties:
+                          ID: { type: string, pattern: '^[a-f0-9]{64}$' }
+                          Names: { type: string }
+                          State: { type: string }
+                          Status: { type: string }
+        '502': { description: Invalid or incomplete Docker inventory }
   /api/docker/volume/{id}/containers:
     parameters: [{ $ref: '#/components/parameters/Id' }]
     get:
       summary: List all containers associated with a volume
+      parameters: [{ $ref: '#/components/parameters/ContainerListSize' }]
       responses:
         '200': { $ref: '#/components/responses/Containers' }
   /api/docker/volume/{id}:
@@ -380,6 +425,11 @@ paths:
 
 components:
   parameters:
+    ContainerListSize:
+      name: size
+      in: query
+      description: Send 0 to skip Docker's container size calculation and omit Size. The default includes Size.
+      schema: { type: string, enum: ['0'] }
     ContainerHistoryId: { name: id, in: path, required: true, schema: { type: string, pattern: '^[a-f0-9]{64}$' } }
     HistoryHours: { name: hours, in: query, required: true, schema: { type: integer, enum: [1, 24, 168, 720] } }
     Before: { name: before, in: query, description: Opaque continuation cursor from the previous page, schema: { type: string } }
@@ -400,7 +450,12 @@ components:
           schema:
             type: object
             required: [scanName, timeStamp, disclosure]
-            properties: { disclosure: { type: string, enum: [osv-package-metadata] }, scanName: { type: string }, timeStamp: { type: string }, imageId: { type: string, description: Selected Docker image ID } }
+            properties:
+              disclosure: { type: string, enum: [osv-package-metadata] }
+              scanName: { type: string }
+              timeStamp: { type: string }
+              imageId: { type: string, description: Selected Docker image ID }
+              token: { type: string, format: uuid, description: Fresh version 4 UUID for Docker Desktop cancellation }
   responses:
     HistoryRange:
       description: Time range with timestamped series segments, sample counts and nullable readings

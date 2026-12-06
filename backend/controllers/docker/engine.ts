@@ -116,8 +116,8 @@ interface EngineSession {
 }
 
 export async function engineSession<T>(owner: CommandLifetime, timeout: number, ceiling: 51 | 56,
-  action: (session: EngineSession) => Promise<T>, scanner:boolean|'cleanup'=false): Promise<T> {
-  return runOperation<T>(owner, timeout, scanner, (work, finish) => {
+  action: (session: EngineSession) => Promise<T>, admission: false | 'cleanup' = false): Promise<T> {
+  return runOperation<T>(owner, timeout, admission, (work, finish) => {
     const local = new AbortController();
     const lifetime = { ...work, signal: AbortSignal.any([work.signal, local.signal]) };
     async function execute() {

@@ -1,4 +1,4 @@
-import type { ContainerPS, DockerImage, NetworkAndContainer, NetworkContainerType, VolumeType } from '../../types';
+import type { ContainerPS, DockerImage, NetworkAndContainer, NetworkContainerType, VolumeType, VolumeWithContainers } from '../../types';
 import { isRecord } from './record';
 
 const identity = (value: unknown) => typeof value === 'string' && value.length > 0;
@@ -25,6 +25,12 @@ export function isImage(row: unknown): row is DockerImage {
 export function isVolume(row: unknown): row is VolumeType {
   return isRecord(row) && identity(row.Name) &&
     optionalStrings(row, ['Availability', 'Driver', 'Group', 'Labels', 'Links', 'Mountpoint', 'Scope', 'Size', 'Status']);
+}
+
+export function isVolumeWithContainers(row: unknown): row is VolumeWithContainers {
+  return isVolume(row) && 'containers' in row && Array.isArray(row.containers) &&
+    row.containers.every(container => isContainer(container) &&
+      typeof container.State === 'string' && typeof container.Status === 'string');
 }
 
 // Local Engine and Swarm networks use different full identifier formats.

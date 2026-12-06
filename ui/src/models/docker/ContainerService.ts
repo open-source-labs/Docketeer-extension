@@ -22,11 +22,11 @@ export const ContainerService = {
   },
 
   async getRunningContainers(signal?: AbortSignal) {
-    return inventory(await ddClientRequest('/api/docker/container/running', 'GET', {}, {}, signal), isContainer);
+    return inventory(await ddClientRequest('/api/docker/container/running?size=0', 'GET', {}, {}, signal), isContainer);
   },
 
   async getStoppedContainers(signal?: AbortSignal) {
-    return inventory(await ddClientRequest('/api/docker/container/stopped', 'GET', {}, {}, signal), isContainer);
+    return inventory(await ddClientRequest('/api/docker/container/stopped?size=0', 'GET', {}, {}, signal), isContainer);
   },
 
   removeContainer(id: string) {

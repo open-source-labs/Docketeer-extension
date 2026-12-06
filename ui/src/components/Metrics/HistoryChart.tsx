@@ -16,6 +16,7 @@ import styles from './Metrics.module.css';
 
 ChartJS.register(LineElement, LinearScale, PointElement, Tooltip, Legend);
 type Series = {container: ContainerIdentity; points: HistoryPoint[]; step:number; partial:boolean};
+type Measurement = Omit<Series, 'container'> & {id:string};
 type Status = {readings?:Reading[];interfaces:ContainerIdentity[];interfacesObserved:number;interfacesEligible:number;alerts:AlertReport|null;state:string;observed:number;running:number;lastSweep:number|null;containers:ContainerIdentity[]};
 function isStatus(x:unknown): x is Status {
   return isRecord(x) && (x.readings === undefined || (Array.isArray(x.readings) && x.readings.every(isReading))) && (x.alerts===null || isAlertReport(x.alerts)) && typeof x.state==='string' && typeof x.observed==='number' &&
@@ -110,57 +111,84 @@ function Readings({ series, label, unit }: { series: Series[]; label: string; un
   </div>;
 }
 
+function pollVisible(refresh: (signal: AbortSignal) => Promise<void>, onFailure: () => void) {
+  let controller: AbortController | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function poll(signal: AbortSignal) {
+    refresh(signal).catch(() => {
+      if (!signal.aborted) onFailure();
+    }).finally(() => {
+      if (!signal.aborted && !document.hidden) timer = setTimeout(() => poll(signal), 60_000);
+    });
+  }
+
+  function stop() {
+    clearTimeout(timer);
+    controller?.abort();
+  }
+
+  function sync() {
+    stop();
+    if (document.hidden) return;
+    controller = new AbortController();
+    poll(controller.signal);
+  }
+
+  sync();
+  document.addEventListener('visibilitychange', sync);
+  return () => { stop(); document.removeEventListener('visibilitychange', sync); };
+}
+
 export default function HistoryChart() {
   const [status,setStatus]=useState<Status>();
+  const [statusFailed,setStatusFailed]=useState(false);
   const [first,selectFirst]=useState(''), [second,selectSecond]=useState('');
   const [scope,setScope]=useState<'containers'|'linux'|'interfaces'>('containers');
   const [containerMetric,selectContainerMetric]=useState<HistoryMetric>('cpu');
   const [linuxMetric,selectLinuxMetric]=useState<LinuxMetric>('cpuBusy');
   const [direction,selectDirection]=useState<'rx'|'tx'>('rx');
   const [hours,setHours]=useState(1);
-  const [windowEnd, setWindowEnd] = useState(0);
+  const [measurements,setMeasurements]=useState<{key:string;rows:Measurement[];windowEnd:number}>();
+  const [failedKey,setFailedKey]=useState<string>();
   const metric = scope==='linux' ? linuxMetric : scope==='interfaces' ? direction : containerMetric;
-  const [series,show]=useState<Series[]>([]),[failure,setFailure]=useState(''),[loaded,setLoaded]=useState('');
-  const queryKey=JSON.stringify([scope,first,second,metric,hours]);
-  const loading=loaded!==queryKey, error=failure===queryKey;
-  useEffect(()=>{
-    let active: AbortController | undefined, timer: ReturnType<typeof setTimeout> | undefined, stopped=false;
-    async function update() {
-      if (stopped || document.hidden || active) return;
-      const controller=new AbortController();
-      active=controller;
-      try {
-        const summary=await ddClientRequest('/api/docker/monitoring','GET',{},{},controller.signal);
-        if (!isStatus(summary)) throw new Error();
-        if (controller.signal.aborted) return;
-        setStatus(previous => previous ?? summary);
-        const resources=scope==='interfaces'?summary.interfaces:summary.containers;
-        const ids=scope==='linux' ? ['linux'] : [first || resources[0]?.id,second].filter((id):id is string=>Boolean(id));
-        const requestedAt = Date.now();
-        const results=await Promise.all([...new Set(ids)].map(async id=>{
-          const container=scope==='linux' ? {id:'linux',name:'Docker Engine Linux environment'} : resources.find(row=>row.id===id) ?? {id,name:id.slice(0,12)};
-          const route=scope==='interfaces' ? 'interfaces/'+id : id;
-          const result=await ddClientRequest('/api/docker/monitoring/'+route+'?metric='+metric+'&hours='+hours,'GET',{},{},controller.signal);
-          if (!isRecord(result) || !Array.isArray(result.points) || !result.points.every(isPoint) || typeof result.step!=='number' || typeof result.partial!=='boolean') throw new Error();
-          return {container,points:result.points,step:result.step,partial:result.partial};
-        }));
-        if (!controller.signal.aborted) { setStatus(summary);show(results);setWindowEnd(requestedAt);setLoaded(queryKey);setFailure(''); }
-      } catch { if (!controller.signal.aborted) { setFailure(queryKey); } }
-      finally {
-        if (active===controller) active=undefined;
-        if (!stopped && !document.hidden && !controller.signal.aborted) timer=setTimeout(update,60000);
-      }
-    }
-    function visibility() {
-      clearTimeout(timer); active?.abort(); active=undefined;
-      if (!document.hidden) update().catch(()=>setFailure(queryKey));
-    }
-    visibility(); document.addEventListener('visibilitychange',visibility);
-    return ()=>{stopped=true;clearTimeout(timer);active?.abort();document.removeEventListener('visibilitychange',visibility);};
-  },[scope,first,second,metric,hours,queryKey]);
-  if (error && !status) return <p role="alert">Historical measurements could not be loaded.</p>;
+  const resources=(scope==='interfaces' ? status?.interfaces : status?.containers) ?? [];
+  const selectedId=scope==='linux' ? 'linux' : first || resources[0]?.id || '';
+  const comparedId=scope==='linux' ? '' : second;
+  const statusReady=status!==undefined;
+  const queryKey=JSON.stringify([scope,selectedId,comparedId,metric,hours]);
+  const history=measurements?.key===queryKey ? measurements : undefined;
+  const rangeFailed=failedKey===queryKey;
+
+  useEffect(() => pollVisible(async signal => {
+    const summary=await ddClientRequest('/api/docker/monitoring','GET',{},{},signal);
+    signal.throwIfAborted();
+    if (!isStatus(summary)) throw new Error();
+    setStatus(summary);
+    setStatusFailed(false);
+  }, () => setStatusFailed(true)), []);
+
+  useEffect(() => {
+    if (!statusReady) return;
+    return pollVisible(async signal => {
+      const windowEnd=Date.now();
+      const ids=[...new Set([selectedId,comparedId].filter(Boolean))];
+      const rows=await Promise.all(ids.map(async id => {
+        const route=scope==='interfaces' ? 'interfaces/'+id : id;
+        const result=await ddClientRequest('/api/docker/monitoring/'+route+'?metric='+metric+'&hours='+hours,'GET',{},{},signal);
+        if (!isRecord(result) || !Array.isArray(result.points) || !result.points.every(isPoint) || typeof result.step!=='number' || typeof result.partial!=='boolean') throw new Error();
+        return {id,points:result.points,step:result.step,partial:result.partial};
+      }));
+      signal.throwIfAborted();
+      setMeasurements({ key:queryKey, rows, windowEnd });
+      setFailedKey(undefined);
+    }, () => setFailedKey(queryKey));
+  }, [statusReady,scope,selectedId,comparedId,metric,hours,queryKey]);
+
+  if (statusFailed && !status) return <p role="alert">Historical measurements could not be loaded.</p>;
   if (!status) return <p role="status">Loading resource history…</p>;
-  const resources=scope==='interfaces' ? status.interfaces : status.containers;
+  const series=history?.rows.map(({id,...row}) => ({...row,container:scope==='linux'
+    ? {id,name:'Docker Engine Linux environment'} : resources.find(resource=>resource.id===id) ?? {id,name:id.slice(0,12)}})) ?? [];
   const choices=resources.map(c=><option key={c.id} value={c.id}>{c.name} ({c.id.slice(0,12)})</option>);
   const definitions=scope==='linux'?linuxMetrics:scope==='interfaces'?{rx:historyMetrics.rx,tx:historyMetrics.tx}:historyMetrics;
   const [label,unit]=isLinuxMetric(metric)?linuxMetrics[metric]:historyMetrics[metric];
@@ -172,6 +200,7 @@ export default function HistoryChart() {
       <div><dt>Collection status</dt><dd>{status.state}</dd></div>
       <div><dt>Last collection</dt><dd>{status.lastSweep ? new Date(status.lastSweep).toLocaleString() : 'Awaiting first observation'}</dd></div>
     </dl>
+    {statusFailed && <p role="status">Collection status could not be refreshed.</p>}
     <TopContainers readings={status.readings ?? []} time={status.lastSweep} state={status.state} inspect={(id, selected) => {
       setScope('containers'); selectFirst(id); selectSecond(''); selectContainerMetric(selected);
       document.getElementById('resource-history-heading')?.focus();
@@ -182,7 +211,7 @@ export default function HistoryChart() {
       <div><label htmlFor="history-scope">Resource scope</label> <select id="history-scope" value={scope} onChange={e=>{selectFirst('');selectSecond('');
         setScope(e.target.value==='linux'?'linux':e.target.value==='interfaces'?'interfaces':'containers');}}>
         <option value="containers">Docker containers</option><option value="linux">Docker Engine Linux environment</option><option value="interfaces">Network interfaces</option></select></div>
-      {scope!=='linux' && <><div><label htmlFor="history-container">{scope==='interfaces'?'Interface':'Container'}</label> <select id="history-container" value={first || resources[0]?.id || ''} onChange={e=>selectFirst(e.target.value)}>{choices}</select></div>
+      {scope!=='linux' && <><div><label htmlFor="history-container">{scope==='interfaces'?'Interface':'Container'}</label> <select id="history-container" value={selectedId} onChange={e=>selectFirst(e.target.value)}>{choices}</select></div>
       <div><label htmlFor="history-comparison">Compare with</label> <select id="history-comparison" value={second} onChange={e=>selectSecond(e.target.value)}><option value="">None</option>{choices}</select></div></>}
       <div><label htmlFor="history-metric">Measurement</label> <select id="history-metric" value={metric} onChange={e=>{const selected=e.target.value;
         if (scope==='interfaces') selectDirection(selected==='tx'?'tx':'rx');
@@ -195,9 +224,9 @@ export default function HistoryChart() {
       Shared network namespaces may report the same traffic. Linux interfaces use the Engine environment’s counters.
       {' '}{status.interfacesObserved} of {status.interfacesEligible} interface groups selected in the last sweep.</p>}
     {metric==='swapBytes' && <p>Container swap usage is unavailable when Docker omits its usage counter. Swap allowance and VM swap have separate meanings.</p>}
-    {error && !loading && <p role="status">Refresh failed. Last updated {timestamp.format(windowEnd)}.</p>}
-    {error && loading ? <p role="alert">Historical measurements could not be loaded.</p> : loading ? <p role="status">Loading measurements…</p> : series.some(s=>s.points.length) ? <>
-      <ResourcePlots series={series} unit={unit} label={label} hours={hours} windowEnd={windowEnd} />
+    {rangeFailed && history && <p role="status">Refresh failed. Last updated {timestamp.format(history.windowEnd)}.</p>}
+    {!history ? rangeFailed ? <p role="alert">Historical measurements could not be loaded.</p> : <p role="status">Loading measurements…</p> : series.some(s=>s.points.length) ? <>
+      <ResourcePlots series={series} unit={unit} label={label} hours={hours} windowEnd={history.windowEnd} />
       {series.some(s=>s.partial) && <p>Showing the latest 512 buckets in this range.</p>}
       <Readings series={series} label={label} unit={unit} />
     </> : <p>No observations in this range.</p>}

@@ -26,7 +26,7 @@ module.exports = {
         '^react($|/.*)': '<rootDir>/ui/node_modules/react$1',
         '^react-dom($|/.*)': '<rootDir>/ui/node_modules/react-dom$1',
         '\\.css$': '<rootDir>/tests/jest/support/styleMock.js',
-        '\\.(png|svg)$': '<rootDir>/tests/jest/support/fileMock.js',
+        '\\.(png|svg|webp)(\\?no-inline)?$': '<rootDir>/tests/jest/support/fileMock.js',
       },
     }),
   ],

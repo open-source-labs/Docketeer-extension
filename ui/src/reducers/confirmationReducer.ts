@@ -8,7 +8,7 @@ import { fetchRunningContainers, fetchStoppedContainers, removeContainer } from 
 import { deleteImage, fetchImages } from './imageReducer';
 import { fetchNetworkAndContainer } from './networkReducer';
 import { VolumeService } from '../models/docker/VolumeService';
-import { fetchAllContainersOnVolumes, removeVolume } from './volumeReducer';
+import { fetchAllContainersOnVolumes, removeVolume, volumeCanBeRemoved } from './volumeReducer';
 
 type Confirmation =
   | { kind: 'container'; action: 'run' | 'stop' | 'remove'; id: string; name: string }
@@ -145,6 +145,11 @@ export function answerConfirmation(id: string, answer: Answer) {
       return;
     }
     if (answer !== 'accept') return;
+    if (target.kind === 'volume' && !volumeCanBeRemoved(getState().volumes, target.id)) {
+      dispatch(dismissConfirmation());
+      dispatch(createAlert('Volume usage changed or is unavailable. Check the Volumes page before retrying.', 5, 'warning'));
+      return;
+    }
     const key = operationKey(target);
     const description = describe(target);
     // Consume this specific prompt before starting I/O. Repeats stay blocked through the refresh.
@@ -166,11 +171,11 @@ export function answerConfirmation(id: string, answer: Answer) {
     } catch {
       let detail = 'Check Docker before retrying.';
       if (target.kind === 'volume') {
-        const members = await VolumeService.getContainersOnVolume(target.id).catch(() => []);
-        if (members.length) {
+        const members = await VolumeService.getContainersOnVolume(target.id).catch(() => null);
+        if (members?.length) {
           detail = `Volume in use by ${members.map(container => container.Names).join(', ')}. Stopped containers also retain their volumes.`;
-          await dispatch(fetchAllContainersOnVolumes());
         }
+        if (!members || members.length) await dispatch(fetchAllContainersOnVolumes());
       }
       if (target.kind === 'image' && target.action === 'remove') {
         const running = await ContainerService.getRunningContainers().catch(() => []);

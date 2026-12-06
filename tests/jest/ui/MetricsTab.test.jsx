@@ -1,5 +1,5 @@
 jest.mock("react-chartjs-2", () => ({ Line: () => null }));
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import SystemResources from '../../../ui/src/components/Metrics/SystemResources';
 import LayerComparison from '../../../ui/src/components/Metrics/LayerComparison';
 import { desktopRequest } from '../support/ui-fixture';
@@ -82,6 +82,76 @@ test('resource history retains readings after a failed refresh and clears the wa
   fireEvent(document,new Event('visibilitychange'));
   await screen.findByRole('cell',{name:'74'});
   expect(screen.queryByText(/Refresh failed/)).toBeNull();
+});
+
+test('resource history sends only range requests when filters change and ignores superseded results', async () => {
+  const {default:HistoryChart} = require('../../../ui/src/components/Metrics/HistoryChart');
+  const worker = 'a'.repeat(64), other = 'b'.repeat(64);
+  const summary = {state:'current',alerts:null,observed:2,running:2,lastSweep:1000,interfaces:[],
+    interfacesObserved:0,interfacesEligible:0,containers:[{id:worker,name:'worker'},{id:other,name:'other'}]};
+  const measurements = v => ({step:60,partial:false,points:[{t:1000,segment:1,n:1,v}]});
+  let finishFirstRange;
+  const firstRange = new Promise(resolve => { finishFirstRange = resolve; });
+  const base = '/api/docker/monitoring';
+  const request = desktopRequest(async ({url}) => {
+    if (url === base) return summary;
+    if (url.includes(worker) && url.endsWith('hours=24')) return firstRange;
+    return measurements(url.includes(other) ? 37 : 13);
+  });
+  render(<HistoryChart />);
+  await screen.findByRole('cell',{name:'13'});
+  fireEvent.change(screen.getByLabelText('Time range'),{target:{value:'24'}});
+  expect(screen.getByText('Loading measurements…')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Container'),{target:{value:other}});
+  expect(await screen.findByRole('cell',{name:'37'})).toBeTruthy();
+  await act(async () => { finishFirstRange(measurements(55)); });
+  expect(screen.queryByRole('cell',{name:'55'})).toBeNull();
+  expect(request.mock.calls.map(([options])=>options.url)).toEqual([base,
+    `${base}/${worker}?metric=cpu&hours=1`, `${base}/${worker}?metric=cpu&hours=24`,
+    `${base}/${other}?metric=cpu&hours=24`]);
+});
+
+test('resource history pauses both polls while hidden and refreshes ranges when status is unavailable', async () => {
+  const {default:HistoryChart} = require('../../../ui/src/components/Metrics/HistoryChart');
+  const id = 'a'.repeat(64);
+  const summary = {state:'current',alerts:null,observed:1,running:1,lastSweep:1000,interfaces:[],
+    interfacesObserved:0,interfacesEligible:0,containers:[{id,name:'worker'}]};
+  let value = 13, statusAvailable = true;
+  const request = desktopRequest(async ({url}) => {
+    if (url.endsWith('/monitoring')) {
+      if (!statusAvailable) throw new Error('Offline');
+      return summary;
+    }
+    return {step:60,partial:false,points:[{t:1000,segment:1,n:1,v:value}]};
+  });
+  jest.useFakeTimers();
+  const hidden = jest.spyOn(document,'hidden','get').mockReturnValue(false);
+  try {
+    render(<HistoryChart />);
+    await screen.findByRole('cell',{name:'13'});
+    hidden.mockReturnValue(true);
+    fireEvent(document,new Event('visibilitychange'));
+    await act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
+    expect(request).toHaveBeenCalledTimes(2);
+
+    hidden.mockReturnValue(false);
+    statusAvailable = false;
+    value = 21;
+    fireEvent(document,new Event('visibilitychange'));
+    await screen.findByRole('cell',{name:'21'});
+    expect(screen.getByText('Collection status could not be refreshed.')).toBeTruthy();
+    expect(screen.getByText('current')).toBeTruthy();
+
+    statusAvailable = true;
+    value = 34;
+    await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
+    expect(screen.getByRole('cell',{name:'34'})).toBeTruthy();
+    expect(screen.queryByText('Collection status could not be refreshed.')).toBeNull();
+    expect(request).toHaveBeenCalledTimes(6);
+  } finally {
+    hidden.mockRestore();
+    jest.useRealTimers();
+  }
 });
 
 test('container ranking switches metrics, skips missing samples, and opens the selected history', () => {

@@ -8,19 +8,27 @@ export class CommandError extends Error {
 export const maxOutputBytes = 16 * 1024 * 1024;
 const budgets = new WeakMap<CommandLifetime, { bytes: number; started: number }>();
 // Receipt cleanup has its own deadline and uses an ordinary operation slot, even during drain.
-type Admission = boolean | 'cleanup';
+type Admission = false | 'scan' | 'cleanup';
 const pending = new Map<() => void, Admission>();
 const cancellations = new Set<(reason: CommandError) => void>();
 let active = 0;
 let scanners = 0;
 let shuttingDown = false;
 
+function available(admission: Admission) {
+  return admission === 'scan' ? scanners < 2 : active < 8;
+}
+
 function startNext() {
-  for (const [start, scanner] of pending) {
-    if ((shuttingDown && scanner !== 'cleanup') || (scanner === true && scanners >= 2)) continue;
-    pending.delete(start);
-    start();
-    break;
+  let next: (() => void) | undefined;
+  for (const [start, admission] of pending) {
+    if ((shuttingDown && admission !== 'cleanup') || !available(admission)) continue;
+    next ??= start;
+    if (admission === 'cleanup') { next = start; break; }
+  }
+  if (next) {
+    pending.delete(next);
+    next();
   }
 }
 
@@ -35,16 +43,16 @@ export interface Operation {
 }
 
 // The owner calls finish only when the socket or child has released its resources.
-export async function runOperation<T>(owner: CommandLifetime, timeout: number, scanner: Admission,
+export async function runOperation<T>(owner: CommandLifetime, timeout: number, admission: Admission,
   launch: (operation: Operation, finish: (...outcome: [null, T] | [CommandError, T?]) => void) => void): Promise<T> {
-  if (shuttingDown && scanner !== 'cleanup') throw new CommandError(503, 'Server shutting down');
+  if (shuttingDown && admission !== 'cleanup') throw new CommandError(503, 'Server shutting down');
   const budget = budgets.get(owner) ?? { bytes: 0, started: Date.now() };
   budgets.set(owner, budget);
   const deadline = owner.deadline === undefined ? budget.started + timeout : Math.min(owner.deadline, Date.now() + timeout);
   if (owner.destroyed) throw new CommandError(499, 'Request closed');
   if (Date.now() >= deadline) throw new CommandError(504, 'Command timed out');
-  const canStart = active < 8 && (scanner !== true || scanners < 2);
-  if (!canStart && pending.size >= 256) throw new CommandError(503, 'Command capacity exceeded');
+  const canStart = available(admission);
+  if (!canStart && admission !== 'cleanup' && pending.size >= 256) throw new CommandError(503, 'Command capacity exceeded');
 
   return new Promise((resolve, reject) => {
     const controller = new AbortController();
@@ -53,7 +61,7 @@ export async function runOperation<T>(owner: CommandLifetime, timeout: number, s
     const onClose = () => cancel(new CommandError(499, 'Request closed'));
     const timer = setTimeout(() => cancel(new CommandError(504, 'Command timed out')), deadline - Date.now());
     owner.once('close', onClose);
-    if (scanner !== 'cleanup') cancellations.add(cancel);
+    if (admission !== 'cleanup') cancellations.add(cancel);
 
     function cleanup() {
       clearTimeout(timer);
@@ -83,13 +91,13 @@ export async function runOperation<T>(owner: CommandLifetime, timeout: number, s
         return;
       }
       running = true;
-      active++;
-      if (scanner === true) scanners++;
+      if (admission === 'scan') scanners++;
+      else active++;
       function release() {
         settled = true;
         cleanup();
-        active--;
-        if (scanner === true) scanners--;
+        if (admission === 'scan') scanners--;
+        else active--;
         startNext();
       }
       try {
@@ -105,6 +113,6 @@ export async function runOperation<T>(owner: CommandLifetime, timeout: number, s
       }
     }
     if (canStart) start();
-    else pending.set(start, scanner);
+    else pending.set(start, admission);
   });
 }

@@ -45,9 +45,13 @@ export async function observedInterfaces() {
 }
 
 export async function onlineScanSummary(before:string|undefined) {
-  const rows=await sqlite.call<{_id:string;captured_ms:number;timeStamp:string;imagesList:string;comparable:number;failedImages:string|null}[]>('osvSummary',pageStart(before));
+  const rows=await sqlite.call<{_id:string;captured_ms:number;summary:string}[]>('osvSummary',pageStart(before));
   const page=rows.slice(0,pageSize),last=page[page.length-1];
   return {next:rows.length>pageSize && last?last.captured_ms+'/'+last._id:null,
-    records:page.reverse().map(r=>({_id:r._id,timeStamp:r.timeStamp,comparable:Boolean(r.comparable), failedImages:JSON.parse(r.failedImages ?? '[]') as unknown[],
-      imagesList:JSON.parse(r.imagesList) as unknown[]}))};
+    records:page.reverse().map(({_id,summary})=>{
+      const {timeStamp,comparable,failedImages,imagesList}=JSON.parse(summary) as {
+        timeStamp:string;comparable:number|null;failedImages:unknown[];imagesList:unknown[];
+      };
+      return {_id,timeStamp,comparable:Boolean(comparable),failedImages,imagesList};
+    })};
 }

@@ -41,6 +41,12 @@ export interface VolumeType {
   Status?: string;
 }
 
+export type VolumeContainer = Required<Pick<ContainerPS, 'ID' | 'Names' | 'State' | 'Status'>>;
+
+export interface VolumeWithContainers extends VolumeType {
+  containers: VolumeContainer[];
+}
+
 export interface NetworkType {
   CreatedAt?: string;
   Driver?: string;

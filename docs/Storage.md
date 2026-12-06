@@ -2,9 +2,9 @@
 
 A fresh project receives its own volume at `/var/lib/docketeer`. Startup opens both databases on a dedicated worker before accepting requests. `history.sqlite` holds explicit saves. `monitoring.sqlite` holds bounded sampled history, which can expire under retention and space limits. The directory uses mode 0700 and database files use 0600. Keep a single backend writer per installation.
 
-History uses application ID 1146376777 and schema version 1. Opening an empty database creates the schema inside a transaction. Unsupported identities and newer schema versions fail closed. History uses WAL, full synchronous writes, bounded admission and a checkpoint size guard. Monitoring uses application ID 1146375501, schema version 2, its own page limit and transactional schema maintenance. Future schema revisions must verify the starting ID/version, preserve acknowledged records, and advance the version in the same transaction as the changes.
+History uses application ID 1146376777 and schema version 2. Opening an empty database creates the schema inside a transaction. Opening a version 1 database adds the summary table without scanning the saved reports. Unsupported identities and newer schema versions fail closed. History uses WAL, full synchronous writes, bounded admission and a checkpoint size guard. Monitoring uses application ID 1146375501, schema version 2, its own page limit and transactional schema maintenance. Future schema revisions must verify the starting ID/version, preserve acknowledged records, and advance the version in the same transaction as the changes.
 
-The scan comparison page reads a bounded index range and projects severity counts directly in the worker. Full reports retain their exact saved payload. The index returns its continuation in `more` and the chart in `next`.
+The scan comparison page reads compact summaries from a bounded index range. New scans save their summary and full report in one transaction. The worker extracts summaries for older reports on the requested page as needed. Full reports retain their exact saved payload. The index returns its continuation in `more` and the chart in `next`.
 
 ## Make and verify a backup
 

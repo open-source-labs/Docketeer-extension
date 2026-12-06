@@ -1,24 +1,24 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from '@reduxjs/toolkit';
-import type { ContainerPS, VolumeType } from '../../../types';
+import type { VolumeWithContainers } from '../../../types';
 import { VolumeService } from '../models/docker/VolumeService';
 
 interface VolumeState {
-  inventory: (VolumeType & { containers: ContainerPS[] })[];
+  inventory: VolumeWithContainers[];
   inventoryRequest?: string;
+  inventoryStatus?: 'ready' | 'unavailable';
 }
 
 const initialState: VolumeState = { inventory: [] };
 
 export const fetchAllContainersOnVolumes = createAsyncThunk(
   'volumes/setContainersOnVolumes',
-  async (_, { signal }) => {
-    const volumes = await VolumeService.getAllVolumes(signal);
-    return Promise.all(volumes.map(async volume => ({
-      ...volume,
-      containers: await VolumeService.getContainersOnVolume(volume.Name, signal),
-    })));
-  },
+  (_, { signal }) => VolumeService.getVolumeMemberships(signal),
 );
+
+export function volumeCanBeRemoved(state: VolumeState, name: string) {
+  return state.inventoryStatus === 'ready' && !state.inventoryRequest &&
+    state.inventory.some(volume => volume.Name === name && !volume.containers.length);
+}
 
 const volumeSlice = createSlice({
   name: 'volumes',
@@ -26,8 +26,7 @@ const volumeSlice = createSlice({
   reducers: {
     removeVolume(state, { payload }: PayloadAction<string>) {
       const index = state.inventory.findIndex(volume => volume.Name === payload);
-      if (index === -1) return;
-      state.inventory.splice(index, 1);
+      if (index !== -1) state.inventory.splice(index, 1);
       delete state.inventoryRequest;
     },
   },
@@ -40,9 +39,12 @@ const volumeSlice = createSlice({
         if (state.inventoryRequest !== action.meta.requestId) return;
         delete state.inventoryRequest;
         state.inventory = action.payload;
+        state.inventoryStatus = 'ready';
       })
       .addCase(fetchAllContainersOnVolumes.rejected, (state, action) => {
-        if (state.inventoryRequest === action.meta.requestId) delete state.inventoryRequest;
+        if (state.inventoryRequest !== action.meta.requestId) return;
+        delete state.inventoryRequest;
+        if (!action.meta.aborted) state.inventoryStatus = 'unavailable';
       });
   },
 });

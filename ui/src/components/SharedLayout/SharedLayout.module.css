@@ -33,6 +33,8 @@
    margin: 10px;
   }
 
+.logoPicture { display: flex; }
+
 .hamburgerIcon {
   display: flex;
   flex-direction: column;

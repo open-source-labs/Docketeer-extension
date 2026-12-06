@@ -29,6 +29,8 @@ export function commandInput(schema: Inputs = {}, message = 'Invalid command inp
 export const resourceName: Check = value => typeof value === 'string' && value.length <= 4096 &&
   /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(value) && !/\s/.test(value);
 
+export const inventorySize: Check = value => value === undefined || value === '0';
+
 // Creation requires a name. Lookup also accepts short, unambiguous ID prefixes.
 export const newContainerName: Check = value => {
   if (typeof value !== 'string') return false;

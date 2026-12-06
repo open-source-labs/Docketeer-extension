@@ -178,7 +178,7 @@ test('severity details stay with their image and dismiss from the modal backdrop
   fireEvent.click(screen.getByRole('button', { name: 'High 1 vulnerabilities' }));
   expect(screen.getByText('Top packages · high severity')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Table' }));
-  expect(screen.getByRole('cell', { name: 'fixture-high' })).toBeTruthy();
+  expect(await screen.findByRole('cell', { name: 'fixture-high' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Low 1' }));
   expect(screen.getByRole('cell', { name: 'fixture-low' })).toBeTruthy();
   const dialog = screen.getByRole('dialog', { name: 'Vulnerability table' });
@@ -192,22 +192,32 @@ test('severity details stay with their image and dismiss from the modal backdrop
   expect(screen.queryByRole('table')).toBeNull();
 });
 
-test('one scan action includes offscreen images', async () => {
-  const observers = [];
-  globalThis.IntersectionObserver = class {
-    constructor(callback) { observers.push(callback); }
-    observe() {}
-    disconnect() {}
-  };
-  try {
-    const request = desktopRequest(() => new Promise(() => {}));
-    renderDocketeer(<Images />, { images: { imagesList: [image,
-      { ...image, ID: 'other', Repository: 'other', ScanName: 'other:v1' }], isSaved: false } });
-    expect(request).not.toHaveBeenCalled();
-    startScan();
-    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-    expect(new Set(request.mock.calls.map(([call]) => call.data.scanName)).size).toBe(2);
-  } finally { delete globalThis.IntersectionObserver; }
+test('changing the image page preserves running scans and one batch scans every page', async () => {
+  const first = Promise.withResolvers();
+  const result = { scanId: 'rev', provenance, vulnerabilites: {}, everything: [], timeStamp: 'fixture', saved: false };
+  const request = desktopRequest(({ url, data }) => {
+    if (url.endsWith('/scan')) return Number(data.imageId) < 2 ? first.promise : Promise.resolve(result);
+    return Promise.resolve({});
+  });
+  const imagesList = Array.from({ length: 25 }, (_, i) => ({
+    ...image, ID: String(i), Repository: `worker-${i}`, ScanName: `worker-${i}:v1`,
+  }));
+  renderDocketeer(<Images />, { images: { imagesList, isSaved: false, timeStamp: '' } });
+  expect(screen.getAllByRole('article')).toHaveLength(24);
+  expect(screen.queryByRole('article', { name: 'worker-24:v1' })).toBeNull();
+  expect(request).not.toHaveBeenCalled();
+  startScan();
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  const next = screen.getByRole('button', { name: 'Next' });
+  next.focus();
+  fireEvent.click(next);
+  expect(document.activeElement).toBe(next);
+  expect(screen.getAllByRole('article')).toHaveLength(1);
+  expect(screen.getByRole('article', { name: 'worker-24:v1' })).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(2);
+  await act(async () => first.resolve(result));
+  await screen.findByText('0 waiting · 0 scanning · 25 finished · 0 failed');
+  expect(request.mock.calls.map(([call]) => call.data.imageId)).toEqual(imagesList.map(row => row.ID));
 });
 
 test('a settled mixed batch saves findings and identifies the failed images separately', async () => {

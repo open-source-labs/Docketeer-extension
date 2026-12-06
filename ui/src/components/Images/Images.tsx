@@ -1,5 +1,5 @@
 import { addCounts, emptyCounts } from '../../models/scans/severityCounts';
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useAppSelector, useAppDispatch } from '../../reducers/hooks';
 import { requestConfirmation } from '../../reducers/confirmationReducer';
 import styles from './Images.module.css';
@@ -13,14 +13,10 @@ import {
 	sameScanBatch,
 } from '../../reducers/imageReducer';
 import { imageScanTarget, ImageService } from '../../models/docker/ImageService';
-import { scanKey, useScanQueue } from './useScanQueue';
+import { ScanRequest, scanKey, useScanQueue } from './useScanQueue';
 import ImageCard from '../ImageCard/ImageCard';
 import ImagesSummary from '../ImagesSummary/ImagesSummary';
 import { createAlert } from '../../reducers/alertReducer';
-import CircularProgress from '@mui/material/CircularProgress';
-import Box from '@mui/material/Box';
-import Tooltip from '@mui/material/Tooltip';
-import ClickAwayListener from '@mui/material/ClickAwayListener';
 import InfoIcon from '../InfoIcon';
 
 /**
@@ -30,31 +26,38 @@ import InfoIcon from '../InfoIcon';
 
 const OsvHistory=React.lazy(()=>import('./OsvHistory'));
 const CompareModal = React.lazy(() => import('./CompareModal/CompareModal'));
+const pageSize = 24;
+
+const scanDisclosure = 'Docketeer discovers components locally. Online scanning sends package names, ecosystems and versions to Google’s OSV service. Private package names may be included. Native binaries such as BusyBox and CPython can go undetected.';
 
 function ScanInfo() {
-  const [open, setOpen] = useState(false);
+  const id = useId();
+  const popover = useRef<HTMLParagraphElement>(null);
+  if (!('popover' in HTMLElement.prototype)) {
+    return <details className={styles.info} onKeyDown={event => {
+      if (event.key === 'Escape' && event.currentTarget.open) event.currentTarget.open = false;
+    }}>
+      <summary aria-label="About online scanning"><InfoIcon /></summary>
+      <p className={styles.infoPopover}>{scanDisclosure}</p>
+    </details>;
+  }
   return (
-    <ClickAwayListener onClickAway={() => setOpen(false)}>
-      <span className={styles.info}>
-        <Tooltip describeChild arrow placement="bottom-start" open={open}
-          onOpen={() => setOpen(true)} onClose={() => setOpen(false)}
-          disableTouchListener
-          slotProps={{ tooltip: { sx: { fontSize: '0.875rem', lineHeight: 1.5, padding: '0.65rem 0.85rem' } } }}
-          title={<span>Docketeer discovers components locally. Online scanning sends package names, ecosystems and versions to Google’s OSV service.
-            Private package names may be included. Native binaries such as BusyBox and CPython can go undetected.</span>}>
-          <button type="button" aria-label="About online scanning" aria-expanded={open}
-            onClick={() => setOpen(true)}><InfoIcon /></button>
-        </Tooltip>
-      </span>
-    </ClickAwayListener>
+    <span className={styles.info}>
+      <button type="button" aria-label="About online scanning" popoverTarget={id} aria-describedby={id}
+        onKeyDown={event => {
+          if (event.key === 'Tab' && popover.current?.matches(':popover-open')) popover.current.hidePopover();
+        }}><InfoIcon /></button>
+      <p id={id} ref={popover} className={styles.infoPopover} popover="auto">{scanDisclosure}</p>
+    </span>
   );
 }
 
 const Images = (): React.JSX.Element => {
   const [generation, setGeneration] = useState(0);
   const [openingHistory, openHistory] = React.useTransition();
-  const [scanAll, setScanAll] = useState(false);
+  const [page, setPage] = useState(0);
   const [saving, setSaving] = useState(false);
+  const cards = useRef<HTMLDivElement>(null);
   const save = useRef<AbortController | null>(null);
   const store = useStore<RootState>();
 	const [compareModal, setCompareModal] = useState(false);
@@ -69,14 +72,19 @@ const Images = (): React.JSX.Element => {
 	const isSavedState: boolean = useAppSelector((state) => state.images.isSaved);
   const loaded = useAppSelector(state => state.images.loaded);
   const [inventoryError, setInventoryError] = useState(false);
-  const queue = useScanQueue(imagesList, scanAll);
+  const queue = useScanQueue(imagesList);
+  const { retry } = queue;
   const progress = queue.counts;
-  const scanningImages = imagesList
-    .filter(image => queue.statuses.get(scanKey(image)) === 'Scanning')
-    .map(image => imageScanTarget(image.ScanName, image.ID));
+  const scanningImages = Array.from(queue.active.values(), image => imageScanTarget(image.ScanName, image.ID));
   const scanDone = imagesList.length > 0 && progress.Waiting === 0 && progress.Scanning === 0;
-  const counts = emptyCounts();
-  const totalVul = imagesList.reduce((sum, image) => sum + addCounts(counts, image.Vulnerabilities), 0);
+  const { counts, totalVul } = React.useMemo(() => {
+    const counts = emptyCounts();
+    const totalVul = imagesList.reduce((sum, image) => sum + addCounts(counts, image.Vulnerabilities), 0);
+    return { counts, totalVul };
+  }, [imagesList]);
+  const pageCount = Math.max(1, Math.ceil(imagesList.length / pageSize));
+  const currentPage = Math.min(page, pageCount - 1);
+  const visibleCards = imagesList.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
   useEffect(() => {
     if (store.getState().images.imagesList.length) return;
@@ -87,9 +95,23 @@ const Images = (): React.JSX.Element => {
   }, [dispatch, store]);
   useEffect(() => () => save.current?.abort(), []);
 
-  const confirmImage = ({ ID, Repository, Tag }: ImageType, action: 'run' | 'remove') => {
-    dispatch(requestConfirmation({ kind: 'image', action, id: ID, repository: Repository, tag: Tag }));
-  };
+  const confirmRemoval = useCallback(({ ID, Repository, Tag }: ImageType) => {
+    dispatch(requestConfirmation({ kind: 'image', action: 'remove', id: ID, repository: Repository, tag: Tag }));
+  }, [dispatch]);
+  const retryImage = useCallback((key: string) => retry([key]), [retry]);
+
+  function startBatch(force = false) {
+    const priority: string[] = [];
+    for (const card of cards.current?.querySelectorAll<HTMLElement>('[data-scan-key]') ?? []) {
+      const rect = card.getBoundingClientRect();
+      if (card.dataset.scanKey && rect.bottom > 0 && rect.top < window.innerHeight) priority.push(card.dataset.scanKey);
+    }
+    if (force) {
+      dispatch(resetImageProperties());
+      setGeneration(value => value + 1);
+    }
+    queue.start(imagesList, priority, force);
+  }
 
   const saveScanHandler = async () => {
     if (!scanDone || !progress.Finished || isSavedState || save.current) return;
@@ -97,7 +119,7 @@ const Images = (): React.JSX.Element => {
     save.current = controller;
     setSaving(true);
     try {
-      const result = await ImageService.saveScan(imagesList, time, controller.signal, queue.failureReason);
+      const result = await ImageService.saveScan(imagesList, time, controller.signal, image => queue.failures.get(scanKey(image)));
       if (result?.saved !== true) throw new Error();
       if (!controller.signal.aborted) {
         if (sameScanBatch(imagesList, store.getState().images.imagesList)) dispatch(markSaved());
@@ -111,48 +133,23 @@ const Images = (): React.JSX.Element => {
     }
   };
 
-	const renderedImages: React.JSX.Element[] = imagesList.map((imageObj) => (
-		<ImageCard
-			removeImageAlert={image => confirmImage(image, 'remove')}
-			key={JSON.stringify([imageObj.ID, imageObj.ScanName, generation])}
-			imgObj={imageObj}
-			reset={generation > 0}
-      scanAll={scanAll}
-      onlineAllowed={scanAll}
-			status={queue.statuses.get(scanKey(imageObj))!}
-      enqueue={queue.enqueue}
-      onFailed={queue.fail}
-      onRetry={queue.retry}
-		/>
-	));
-
 	return (
     <main className={styles.ImagesContainer}>
+      {Array.from(queue.active, ([key, image]) => <ScanRequest key={key} image={image} force={queue.force} onFailed={queue.fail} />)}
       <h1>Image scans</h1>
       <section aria-label="Online vulnerability scanning" className={styles.panel}>
         <div className={styles.buttonDiv}>
           {imagesList.length > 0 &&
-            <button className={styles.button} disabled={scanDone || scanAll || progress.Waiting === 0} onClick={() => setScanAll(true)}>
+            <button className={styles.button} disabled={queue.started || progress.Waiting === 0} onClick={() => startBatch()}>
               Scan all images
             </button>}
-          {progress.Failed > 0 && <button className={styles.button} disabled={saving} onClick={() => {
-            for (const image of imagesList) {
-              const key = scanKey(image);
-              if (queue.statuses.get(key) === 'Failed') queue.retry(key);
-            }
-          }}>Retry failed ({progress.Failed})</button>}
+          {progress.Failed > 0 && <button className={styles.button} disabled={saving}
+            onClick={() => queue.retry(queue.failed)}>Retry failed ({progress.Failed})</button>}
           {/* RESCAN */}
           <button
             disabled={!scanDone || saving}
             className={styles.button}
-            onClick={() => {
-              if (scanDone && !saving) {
-                setScanAll(true);
-                queue.clear();
-                dispatch(resetImageProperties());
-                setGeneration(value => value + 1);
-              }
-            }}>
+            onClick={() => startBatch(true)}>
             Rescan
           </button>
           {/* SAVE SCAN */}
@@ -189,12 +186,20 @@ const Images = (): React.JSX.Element => {
       </div>
       {inventoryError && <p role="alert">Could not load Docker images.</p>}
       {loaded && imagesList.length === 0 && <p>No Docker images found.</p>}
-      {/* IMAGE CARDS */}
-      <div className={styles.ImagesCardsView}>{renderedImages}</div>
+      {pageCount > 1 && <nav aria-label="Image pages" className={styles.pagination}>
+        <button type="button" aria-disabled={currentPage === 0}
+          onClick={() => { if (currentPage > 0) setPage(currentPage - 1); }}>Previous</button>
+        <span role="status">Page {currentPage + 1} of {pageCount}</span>
+        <button type="button" aria-disabled={currentPage + 1 === pageCount}
+          onClick={() => { if (currentPage + 1 < pageCount) setPage(currentPage + 1); }}>Next</button>
+      </nav>}
+      <div className={styles.ImagesCardsView} ref={cards}>{visibleCards.map(image => {
+        const key = scanKey(image);
+        return <ImageCard key={`${generation}:${key}`} imgObj={image} imageKey={key} removeImageAlert={confirmRemoval}
+          status={queue.statuses.get(key)!} failure={queue.failures.get(key)} onRetry={retryImage} />;
+      })}</div>
       {!inventoryError && !loaded && imagesList.length === 0 && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mt: '5%' }}>
-          <CircularProgress aria-label="Loading images" />
-        </Box>
+        <p role="status" className={styles.loadingImages}>Loading images…</p>
       )}
       <React.Suspense fallback={null}><OsvHistory /></React.Suspense>
 

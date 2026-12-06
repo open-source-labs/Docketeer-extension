@@ -31,9 +31,20 @@ function publishedPorts(raw: unknown) {
   return [...ranges, ...Array.from(groups.values(), range), ...mappings];
 }
 
-export function containerSummary(row: Record<string, unknown>, running: boolean) {
-  const names = strings(row.Names).map(name => name.replace(/^\//, ''));
-  const name = names.find(n => !n.includes('/')) ?? names.join(',');
+export function containerName(value: unknown) {
+  const names = strings(value).map(name => name.replace(/^\//, ''));
+  return names.find(name => !name.includes('/')) ?? names.join(',');
+}
+
+function containerSize(row: Record<string, unknown>) {
+  const root = integer(row.SizeRootFs ?? 0);
+  // Moby can omit a zero in list responses, including when a driver supplies no measurement.
+  const writable = row.SizeRw == null ? -1 : integer(row.SizeRw);
+  return (writable < 0 ? 'N/A' : size(writable, 3)) + (root > 0 ? ' (virtual ' + size(root, 3) + ')' : '');
+}
+
+export function containerSummary(row: Record<string, unknown>, running: boolean, includeSize: boolean) {
+  const name = containerName(row.Names);
   if (!name) return invalid();
   const mounts = objects(row.Mounts ?? []);
   const image = string(row.Image);
@@ -42,9 +53,6 @@ export function containerSummary(row: Record<string, unknown>, running: boolean)
   const status = string(row.Status);
   const descriptor = row.ImageManifestDescriptor ? object(row.ImageManifestDescriptor) : undefined;
   const health = row.Health ? object(row.Health).Status : undefined;
-  const root = integer(row.SizeRootFs ?? 0);
-  // Moby can omit a zero in list responses, including when a driver supplies no measurement.
-  const writable = row.SizeRw == null ? -1 : integer(row.SizeRw);
   const labels = labelEntries(row.Labels);
   const networks = Object.keys(object(object(row.NetworkSettings ?? {}).Networks ?? {}));
   const ports = publishedPorts(row.Ports);
@@ -57,7 +65,7 @@ export function containerSummary(row: Record<string, unknown>, running: boolean)
     LocalVolumes: String(mounts.filter(m => m.Driver === 'local').length),
     Mounts: mounts.map(m => shorten(string(m.Name || m.Source || ''), 15)).join(','),
     Networks: running ? networks : networks.join(','), Ports: running ? ports : ports.join(', '),
-    Size: (writable < 0 ? 'N/A' : size(writable, 3)) + (root > 0 ? ' (virtual ' + size(root, 3) + ')' : ''),
+    ...(includeSize && { Size: containerSize(row) }),
     Platform: descriptor?.platform ?? null, HealthStatus: typeof health === 'string' && health ? health : /\((?:health: )?(healthy|unhealthy|starting)\)$/.exec(status)?.[1] ?? '',
   };
 }

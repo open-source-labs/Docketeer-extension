@@ -7,7 +7,7 @@ import sqlite3
 import stat
 import tempfile
 
-STORES = {'history.sqlite': (1146376777, 1), 'monitoring.sqlite': (1146375501, 2)}
+STORES = {'history.sqlite': {(1146376777, 1), (1146376777, 2)}, 'monitoring.sqlite': {(1146375501, 2)}}
 
 
 def require(condition, message):
@@ -39,7 +39,7 @@ def copy_store(source, destination):
         db.execute('PRAGMA trusted_schema=OFF')
         db.execute('BEGIN')
         identity = tuple(db.execute('PRAGMA ' + key).fetchone()[0] for key in ('application_id', 'user_version'))
-        require(identity == STORES[source.name], 'Unsupported Docketeer database')
+        require(identity in STORES[source.name], 'Unsupported Docketeer database')
         with tempfile.TemporaryDirectory(dir=parent) as temp:
             staged = Path(temp) / 'copy'
             staged.touch(mode=0o600, exist_ok=False)

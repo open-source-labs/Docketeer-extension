@@ -35,11 +35,18 @@ export async function recoverAtStartup() {
 
 interface Inventory {packages:unknown[];unsupported:number;extractionWarnings:boolean}
 interface CachedInventory {document:string;discoveredAt:number}
+interface DiscoveredInventory {
+  inventory: Inventory;
+  platform: string;
+  archiveIdentity: string;
+  discoveredAt: number;
+  stages: {exportMs:number;discoveryMs:number;cached:boolean};
+}
 // Keep at most 16 small, verified inventories for one hour in this backend.
 // Results, credentials, archive bytes and failed discoveries never enter this map.
 const inventories = new Map<string, CachedInventory>();
 const inventoryLifetime = 60 * 60 * 1000;
-export async function withInventory<T>(owner:CommandLifetime, target:string, consume:(inventory:Inventory,platform:string,signal:AbortSignal,archiveIdentity:string,discoveredAt:number,stages:{exportMs:number;discoveryMs:number;cached:boolean})=>Promise<T>) {
+export async function readInventory(owner: CommandLifetime, target: string): Promise<DiscoveredInventory> {
   if (!imageId.test(target)) throw new CommandError(400,'An immutable image ID is required');
   const self=ownContainer(await readFile('/proc/self/mountinfo','utf8'));
   const ticket=randomUUID();
@@ -77,7 +84,8 @@ export async function withInventory<T>(owner:CommandLifetime, target:string, con
         if (age>=0 && age<inventoryLifetime) {
           const inventory=JSON.parse(cached.document) as Inventory & {layers:string[]};
           if (JSON.stringify(inventory.layers)===JSON.stringify(expected)) {
-            return consume(inventory,platformName,session.signal,archiveIdentity,cached.discoveredAt,{exportMs:0,discoveryMs:0,cached:true});
+            return {inventory,platform:platformName,archiveIdentity,discoveredAt:cached.discoveredAt,
+              stages:{exportMs:0,discoveryMs:0,cached:true}};
           }
         }
         inventories.delete(cacheKey);
@@ -130,16 +138,15 @@ export async function withInventory<T>(owner:CommandLifetime, target:string, con
           typeof doc.unsupported!=='number' || !Number.isSafeInteger(doc.unsupported) || doc.unsupported<0 || typeof doc.extractionWarnings!=='boolean' ||
           JSON.stringify(doc.layers)!==JSON.stringify(expected)) throw unavailable('Component inventory or image layers could not be verified.');
       const discoveredAt=Date.now();
-      // Matching can fail after an independently verified local discovery. Publish
-      // its cache entry only after the job receipt has been reclaimed below.
+      // Publish a verified inventory only after the job receipt has been reclaimed.
       if (doc.packages.length && !doc.unsupported && !doc.extractionWarnings &&
           Buffer.byteLength(result.stdout)<=256*1024 && doc.packages.every(pkg=>coordinate(pkg)!==null)) {
         remember={key:cacheKey,entry:{document:result.stdout,discoveredAt}};
       }
-      return consume({packages:doc.packages,unsupported:doc.unsupported,extractionWarnings:doc.extractionWarnings},
-        platformName,session.signal,archiveIdentity,discoveredAt,{exportMs:Math.round(exportEnd-exportStart),
-          discoveryMs:Math.round(performance.now()-exportEnd),cached:false});
-    },true);
+      return {inventory:{packages:doc.packages,unsupported:doc.unsupported,extractionWarnings:doc.extractionWarnings},
+        platform:platformName,archiveIdentity,discoveredAt,stages:{exportMs:Math.round(exportEnd-exportStart),
+          discoveryMs:Math.round(performance.now()-exportEnd),cached:false}};
+    });
   } finally {
     if (receipt) {
       const owned=receipt;

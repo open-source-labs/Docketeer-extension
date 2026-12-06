@@ -1,4 +1,4 @@
-import { acknowledged, resourceSegment, ddClientRequest } from '../ddClientRequest';
+import { acknowledged, resourceSegment, ddClientRequest, desktopService } from '../ddClientRequest';
 import type { ImageType, ScanObject } from '../../../../types';
 import { inventory, isImage } from '../../../../backend/contracts/dockerInventory';
 import { isRecord } from '../../../../backend/contracts/record';
@@ -31,10 +31,30 @@ export const ImageService = {
   },
 
   async scan(scanName: string, timeStamp: string, rescan: boolean, signal: AbortSignal, imageId: string) {
-    const result = await ddClientRequest(rescan ? '/api/docker/image/rescan' : '/api/docker/image/scan',
-      'POST', { scanName, timeStamp, imageId, disclosure:'osv-package-metadata' }, {}, signal);
-    if (!isScanResult(result)) throw new Error('Invalid scan result');
-    return result;
+    signal.throwIfAborted();
+    const path = rescan ? '/api/docker/image/rescan' : '/api/docker/image/scan';
+    const sdk = desktopService();
+    const token = sdk?.request ? crypto.randomUUID() : undefined;
+    let cancel: (() => void) | undefined;
+    try {
+      // Fetch can close its connection. The Desktop SDK needs a second request to do that.
+      const cancelled = token && sdk ? new Promise<never>((_, reject) => {
+        cancel = () => {
+          reject(signal.reason);
+          void Promise.resolve().then(() => sdk.request({ method: 'POST', url: '/api/docker/image/scan/cancel',
+            data: { token }, headers: {} })).catch(() => {});
+        };
+        signal.addEventListener('abort', cancel, { once: true });
+      }) : undefined;
+      const pending = ddClientRequest(path, 'POST', { scanName, timeStamp, imageId, disclosure: 'osv-package-metadata',
+        ...(token && { token }) }, {}, signal);
+      const result = await (cancelled ? Promise.race([pending, cancelled]) : pending);
+      signal.throwIfAborted();
+      if (!isScanResult(result)) throw new Error('Invalid scan result');
+      return result;
+    } finally {
+      if (cancel) signal.removeEventListener('abort', cancel);
+    }
   },
 
   async saveScan(imagesList: ImageType[], timeStamp: string, signal: AbortSignal, failureReason?: (image:ImageType)=>string|undefined) {

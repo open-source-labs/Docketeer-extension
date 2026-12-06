@@ -47,8 +47,8 @@ test('confirmed removal is single-use through refresh and a late inventory canno
   const refresh = Promise.withResolvers();
   const request = desktopRequest(({ method, url }) => {
     if (method === 'DELETE') return removal.promise;
-    if (url.endsWith('running')) return [];
-    return request.mock.calls.filter(([args]) => args.url.endsWith('stopped')).length === 1 ? oldRead.promise : refresh.promise;
+    if (url.endsWith('running?size=0')) return [];
+    return request.mock.calls.filter(([args]) => args.url.endsWith('stopped?size=0')).length === 1 ? oldRead.promise : refresh.promise;
   });
   const { store } = renderDocketeer(<><Containers /><Alert /></>, { containers });
   let previous;
@@ -77,7 +77,7 @@ test.each(['Remove'])('%s image uses the confirmed identity and waits for Docker
   const mutation = Promise.withResolvers();
   const request = desktopRequest(({ method }) => method === 'GET' ? [] : mutation.promise);
   const { store } = renderDocketeer(<><Images /><Alert /></>, {
-    images: { imagesList: [image], isSaved: false, timeStamp: '' },
+    images: { imagesList: [image], loaded: true, isSaved: false, timeStamp: '' },
   });
   fireEvent.click(screen.getByRole('button', { name: action + ' image demo/worker' }));
   const prompt = screen.getByRole('dialog', { name: new RegExp(action.toLowerCase() + ' demo/worker:v2') });
@@ -138,7 +138,7 @@ test('a failed running read keeps the operation pending until the stopped read s
   const read = Promise.withResolvers();
   const request = desktopRequest(({ method, url }) => {
     if (method === 'POST') return undefined;
-    if (url.endsWith('running')) throw new Error('unavailable');
+    if (url.endsWith('running?size=0')) throw new Error('unavailable');
     return read.promise;
   });
   const { store } = renderDocketeer(<><Containers /><Alert /></>, { containers });
@@ -190,10 +190,9 @@ test('system prune preserves surviving scans and awaits volume memberships even 
     if (method === 'DELETE') return undefined;
     switch (url) {
       case '/api/docker/network/container': return [];
-      case '/api/docker/container/stopped': throw new Error('Unavailable');
+      case '/api/docker/container/stopped?size=0': throw new Error('Unavailable');
       case '/api/docker/image': return [{ ID: image.ID, Repository: image.Repository, Tag: image.Tag, ScanName: image.ScanName }];
-      case '/api/docker/volume': return [{ Name: 'persisted' }];
-      case '/api/docker/volume/persisted/containers': return membership.promise;
+      case '/api/docker/volume/memberships': return membership.promise;
       default: throw new Error('Unrelated inventory');
     }
   });
@@ -204,15 +203,15 @@ test('system prune preserves surviving scans and awaits volume memberships even 
   });
   act(() => { store.dispatch(requestConfirmation({ kind: 'prune', scope: 'system' })); });
   fireEvent.click(screen.getByRole('button', { name: 'Clean up system' }));
-  await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/docker/volume/persisted/containers' })));
+  await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/docker/volume/memberships' })));
   expect(screen.getByRole('status').textContent).toMatch(/in progress/);
-  await act(async () => membership.resolve([]));
+  await act(async () => membership.resolve([{ Name: 'persisted', containers: [] }]));
   expect(screen.getByRole('status').textContent).toMatch(/Completed.*inventory could not be refreshed/);
   expect(store.getState().volumes.inventory).toEqual([{ Name: 'persisted', containers: [] }]);
   expect(store.getState().images.imagesList).toEqual([scanned]);
   expect(store.getState().images.isSaved).toBe(false);
   expect(store.getState().networks.networkContainerList).toEqual([]);
-  expect(request).toHaveBeenCalledTimes(6);
+  expect(request).toHaveBeenCalledTimes(5);
 });
 
 test('system prune refreshes Docker metadata for surviving tags and preserves their saved scan batch', async () => {

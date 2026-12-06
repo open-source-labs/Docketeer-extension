@@ -7,20 +7,57 @@ const { Database } = require('node:sqlite');
 const { HistoryClient } = require('../../backend/dist/db/historyClient');
 
 async function verifyScanPages(dir) {
+  fs.mkdirSync(dir, { mode: 0o700 });
+  const path = join(dir, 'history.sqlite');
+  fs.writeFileSync(path, '', {mode: 0o600});
+  const legacy = new Database(path);
+  legacy.exec(`CREATE TABLE native_records (
+    kind TEXT NOT NULL CHECK(kind IN ('monitoring.snapshot.v1','vulnerability.osv.v1')),
+    id TEXT NOT NULL CHECK(length(id) BETWEEN 1 AND 128),
+    captured_ms INTEGER NOT NULL CHECK(captured_ms >= 0),
+    payload TEXT NOT NULL CHECK(json_valid(payload) AND json_type(payload)='object'),
+    PRIMARY KEY(kind,id)
+  ) STRICT;
+  CREATE INDEX native_record_dates ON native_records(kind,captured_ms,id);
+  PRAGMA application_id=1146376777; PRAGMA user_version=1;`);
+  const insertLegacy = legacy.prepare('INSERT INTO native_records VALUES(?,?,?,?)');
   process.env.DOCKETEER_DATA_DIR = dir;
-  const history = require('../../backend/dist/db/history');
   const kind = 'vulnerability.osv.v1';
-  const queried = { ID: 'sha256:' + 'a'.repeat(64), ScanName: 'fixture', Vulnerabilities: {},
-    provenance: { completeness: 'queried' }, findings: [] };
+  const queried = { ID: 'sha256:' + 'a'.repeat(64), ScanName: 'fixture', Vulnerabilities: { HIGH: 1 },
+    provenance: { completeness: 'queried' }, findings: [{ detail: 'full report only' }] };
+  const failedImages = [{ ID: 'failed-id', ScanName: 'failed alias', reason: 'fixture timeout' }];
+  const entries = Array.from({ length: 35 }, (_, i) => {
+    const imagesList = [queried];
+    if (i === 31) imagesList[0] = { ...queried, Vulnerabilities: {}, findings: [] };
+    if (i === 32) imagesList.push({ ...queried, ScanName: 'other alias', provenance: { completeness: 'partial' } });
+    if (i === 33) imagesList[0] = { ...queried, provenance: { completeness: 'unsupported' } };
+    if (i === 34) imagesList.length = 0;
+    return [String(i).padStart(2, '0'), { timeStamp: 'same', imagesList, failedImages: i === 29 || i === 30 ? failedImages : undefined }];
+  });
+  entries.forEach(([id, payload], i) => {
+    if (i % 2 === 0) insertLegacy.run(kind, id, 1, JSON.stringify(payload));
+  });
+  legacy.close();
+  const history = require('../../backend/dist/db/history');
+  let inspect;
   try {
-    for (let i = 0; i < 35; i++) {
-      const imagesList = [queried];
-      if (i === 32) imagesList.push({ ...queried, provenance: { completeness: 'partial' } });
-      if (i === 33) imagesList[0] = { ...queried, provenance: { completeness: 'unsupported' } };
-      if (i === 34) imagesList.length = 0;
-      await history.saveNative(kind, String(i).padStart(2, '0'), 1, { timeStamp: 'same', imagesList });
+    await history.openHistory();
+    inspect = new Database(path);
+    assert.equal(inspect.prepare('PRAGMA user_version').get().user_version, 2);
+    const countSummaries = inspect.prepare('SELECT count(*) AS n FROM osv_summaries');
+    assert.equal(countSummaries.get().n, 0);
+    for (const [id, payload] of entries.filter((_, i) => i % 2 === 1)) {
+      await history.saveNative(kind, id, 1, payload);
     }
     await history.saveNative('monitoring.snapshot.v1', 'other-kind', 2, {});
+    assert.equal(countSummaries.get().n, 17);
+    assert.ok(!inspect.prepare("SELECT summary FROM osv_summaries WHERE id='29'").get().summary.includes('full report only'));
+
+    inspect.exec(`CREATE TRIGGER fail_summary BEFORE INSERT ON osv_summaries WHEN NEW.id='blocked'
+      BEGIN SELECT raise(ABORT,'fixture summary failure'); END;`);
+    await assert.rejects(history.saveNative(kind, 'blocked', 2, entries[0][1]));
+    assert.equal(await history.nativeRecord(kind, 'blocked'), undefined);
+
     const first = await history.onlineScanSummary();
     assert.equal(first.records.length, 32);
     assert.equal(first.next, '1/03');
@@ -28,11 +65,18 @@ async function verifyScanPages(dir) {
       failedImages: [], imagesList: [{ ScanName: queried.ScanName, ID: queried.ID, coverage:'queried', Vulnerabilities: {} }] });
     assert.ok(first.records.slice(-3).every(row => !row.comparable));
     assert.deepEqual(first.records.at(-3).imagesList.map(image => image.coverage), ['queried','partial']);
+    assert.deepEqual(first.records.at(-3).imagesList.map(image => image.ScanName), ['fixture','other alias']);
+    assert.deepEqual(first.records.at(-3).imagesList[0].Vulnerabilities, { HIGH: 1 });
+    assert.deepEqual(first.records.slice(-6,-4).map(({comparable,failedImages})=>({comparable,failedImages})),
+      [{comparable:false,failedImages},{comparable:false,failedImages}]);
     const second = await history.onlineScanSummary(first.next);
     assert.deepEqual(second.records.map(row => row._id), ['00', '01', '02']);
     assert.equal(second.next, null);
-    assert.equal(JSON.parse(await history.nativeRecord(kind, '32')).imagesList[1].provenance.completeness, 'partial');
-  } finally { await history.closeHistory(); }
+    for (const [id, payload] of entries) {
+      assert.equal(await history.nativeRecord(kind, id), JSON.stringify(payload));
+    }
+    assert.equal(countSummaries.get().n, 17);
+  } finally { inspect?.close(); await history.closeHistory(); }
 }
 
 async function run() {
@@ -54,7 +98,7 @@ async function run() {
     await worker.call('ready');
     reader = new Database(path);
     assert.equal(reader.prepare('PRAGMA application_id').get().application_id, 1146376777);
-    assert.equal(reader.prepare('PRAGMA user_version').get().user_version, 1);
+    assert.equal(reader.prepare('PRAGMA user_version').get().user_version, 2);
     const write = (id, body) => worker.call('saveNative', ['vulnerability.osv.v1', id, '1', body]);
     reader.exec('BEGIN');
     assert.equal(reader.prepare('SELECT count(*) AS n FROM native_records').get().n, 0);

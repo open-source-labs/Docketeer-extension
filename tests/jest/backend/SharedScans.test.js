@@ -1,32 +1,35 @@
 const { inspect } = require('../../../backend/controllers/docker/engine');
 const { EventEmitter } = require('node:events');
-jest.mock('../../../backend/controllers/osv/job', () => ({ withInventory: jest.fn() }));
-const { withInventory } = require('../../../backend/controllers/osv/job');
-const { CommandError } = require('../../../backend/controllers/operation');
-const { scanImage, stopScans } = require('../../../backend/controllers/osv/scan');
+jest.mock('../../../backend/controllers/osv/job', () => ({ readInventory: jest.fn() }));
+jest.mock('../../../backend/controllers/osv/service', () => ({ queryInventory: jest.fn() }));
+const { readInventory } = require('../../../backend/controllers/osv/job');
+const { queryInventory } = require('../../../backend/controllers/osv/service');
+const { CommandError, runOperation } = require('../../../backend/controllers/operation');
+const { acknowledgeScanSave, scanImage, stopScans } = require('../../../backend/controllers/osv/scan');
 const image = 'sha256:' + 'a'.repeat(64);
 const other = 'sha256:' + 'b'.repeat(64);
 const lifetime = () => Object.assign(new EventEmitter(), { destroyed: false });
 const close = req => { req.destroyed = true; req.emit('close'); };
 const payload = (id = image, cache = true) => ({
-  scan: { scanId: require('node:crypto').randomUUID(), timeStamp: 'now', saved: false, everything: [],
-    vulnerabilites: {}, provenance: { image:id, completeness: cache ? 'queried':'partial' } },
-  validUntil: cache ? Date.now()+60000 : 0,
+  inventory: {packages:['fixture'],unsupported:cache ? 0 : 1,extractionWarnings:false},
+  platform:'linux/amd64',archiveIdentity:id,discoveredAt:Date.now(),stages:{exportMs:0,discoveryMs:0,cached:false},
 });
+const matching = {everything:[],queried:1,skipped:0};
 const tick = () => new Promise(resolve => setImmediate(resolve));
 let name, children;
 beforeEach(() => {
   name = expect.getState().currentTestName;
   children = [];
   inspect.mockReset().mockResolvedValue({ Id: image });
-  withInventory.mockImplementation((owner, id) => {
+  queryInventory.mockResolvedValue(matching);
+  readInventory.mockImplementation((owner, id) => {
     const child = Promise.withResolvers();
     children.push({ ...child, owner, id });
     return child.promise;
   });
 });
 function read(req = lifetime(), force = false, tag = name, id) { return scanImage(tag, 'now', id, force, req); }
-async function done(index = 0) { await tick(); children[index].resolve(payload()); }
+async function done(index = 0) { await tick(); children[index].resolve(payload(children[index].id)); }
 test('eight equivalent requests share one scanner and one revision', async () => {
   const requests = Array.from({length: 8}, lifetime);
   const pending = Promise.all(requests.map(req => read(req)));
@@ -86,10 +89,53 @@ test('slow identity resolution on an earlier forced request cannot supersede the
   expect(await read()).toEqual(await newer);
 });
 test('tag aliases of one image retain independent historical row revisions', async () => {
-  const a = read(); const b = read(lifetime(), false, name + ':alias');
-  await done(); await done(1);
-  expect((await a).scanId).not.toBe((await b).scanId);
-  expect(children.every(c => c.id === image)).toBe(true);
+  const alias = name + ':alias';
+  const a = read(); const b = scanImage(alias, 'later', image, false, lifetime());
+  await done();
+  const [first, second] = await Promise.all([a, b]);
+  expect(first.scanId).not.toBe(second.scanId);
+  expect([first.timeStamp, second.timeStamp]).toEqual(['now', 'later']);
+  expect(first.provenance).toEqual(second.provenance);
+  expect(children.map(child => child.id)).toEqual([image]);
+  expect(queryInventory).toHaveBeenCalledTimes(1);
+  acknowledgeScanSave([first]);
+  expect(await read()).toMatchObject({scanId:first.scanId,saved:true});
+  expect(await read(lifetime(), false, alias)).toMatchObject({scanId:second.scanId,saved:false});
+});
+test('a forced row starts fresh matching while its ordinary alias keeps its original scan', async () => {
+  const superseded = expect(read()).rejects.toMatchObject({status:409});
+  const alias = read(lifetime(), false, name + ':alias');
+  await tick();
+  const forced = read(lifetime(), true);
+  await done(1); await superseded;
+  expect(children[0].owner.destroyed).toBe(false);
+  children[0].resolve(payload());
+  expect((await forced).scanId).not.toBe((await alias).scanId);
+  expect(queryInventory).toHaveBeenCalledTimes(2);
+});
+test('disconnecting one alias preserves matching until its last caller closes', async () => {
+  const a = lifetime(), b = lifetime();
+  const held = Promise.withResolvers();
+  queryInventory.mockReturnValueOnce(held.promise);
+  const first = expect(read(a)).rejects.toMatchObject({status:499});
+  const second = expect(read(b, false, name + ':alias')).rejects.toMatchObject({status:499});
+  await done(); await tick();
+  const signal = queryInventory.mock.calls[0][1];
+  close(a); await first;
+  expect(signal.aborted).toBe(false);
+  close(b); await second;
+  expect(signal.aborted).toBe(true);
+  held.resolve(matching); await tick();
+});
+test('a retagged alias cannot invalidate the independently verified original tag', async () => {
+  const alias = name + ':alias';
+  const original = read();
+  const stale = expect(read(lifetime(), false, alias)).rejects.toMatchObject({status:409});
+  await tick();
+  inspect.mockImplementation((_owner, _kind, tag) => Promise.resolve({Id:tag === alias ? other : image}));
+  await done(); await stale;
+  expect((await original).provenance.image).toBe(image);
+  expect(children).toHaveLength(1);
 });
 test('untagged content, retagging, deletion and recreation preserve selected identity', async () => {
   const first = read(lifetime(), false, image, image); await done(); await first;
@@ -138,11 +184,37 @@ test('an older caller with delayed inspection retains its own deadline when join
   try {
     const held = Promise.withResolvers(); inspect.mockReturnValueOnce(held.promise);
     const first = expect(read()).rejects.toMatchObject({status:504});
-    jest.advanceTimersByTime(3000);
+    jest.advanceTimersByTime(9 * 60_000);
     const second = read(); await tick(); held.resolve({ Id: image }); await tick();
-    jest.advanceTimersByTime(15 * 60000 - 3000);
+    jest.advanceTimersByTime(6 * 60_000);
     await first; expect(children[0].owner.destroyed).toBe(false);
     await done(); await second;
+  } finally { jest.useRealTimers(); }
+});
+
+test('queued discovery inherits the original eight-minute scan deadline', async () => {
+  jest.useFakeTimers({doNotFake:['setImmediate']});
+  try {
+    const budget = 8 * 60_000;
+    const original = readInventory.getMockImplementation();
+    let discovery;
+    readInventory.mockImplementation((owner, id) => {
+      if (children.length < 2) return original(owner, id);
+      return runOperation(owner, budget, false, ({signal}, finish) => { discovery = {signal,finish}; });
+    });
+    const first = read();
+    const second = expect(read(lifetime(), true, name + ':two')).rejects.toMatchObject({status:504});
+    const third = expect(read(lifetime(), true, name + ':three')).rejects.toMatchObject({status:504});
+    await tick();
+    expect(discovery).toBeUndefined();
+    jest.advanceTimersByTime(budget - 1000);
+    await done(); await first;
+    expect(discovery.signal.aborted).toBe(false);
+    jest.advanceTimersByTime(1000);
+    expect(discovery.signal.aborted).toBe(true);
+    discovery.finish(null, payload());
+    children[1].resolve(payload());
+    await Promise.all([second, third]);
   } finally { jest.useRealTimers(); }
 });
 
@@ -153,7 +225,7 @@ test('shutdown is repeatable and releases every shared child and caller', async 
     require('../../../backend/controllers/docker/engine').inspect.mockResolvedValue({Id:image});
     const held = Promise.withResolvers();
     let child;
-    require('../../../backend/controllers/osv/job').withInventory.mockImplementation(owner => {
+    require('../../../backend/controllers/osv/job').readInventory.mockImplementation(owner => {
       child = owner; return held.promise;
     });
     const pending = Promise.allSettled([start(name, 'now', image, false, lifetime()), start(name, 'now', image, false, lifetime())]);

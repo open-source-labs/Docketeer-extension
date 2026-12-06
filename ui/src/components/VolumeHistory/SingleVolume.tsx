@@ -1,15 +1,16 @@
 import React from 'react';
 import actions from '../DialogSurface.module.css';
 import styles from './VolumeHistory.module.css';
-import { ContainerPS } from '../../../../types';
+import type { VolumeContainer } from '../../../../types';
 
 interface VolumeProps {
   volName: string;
   removeClick: (name: string) => void;
-  containers: ContainerPS[];
+  containers: VolumeContainer[];
+  usageKnown: boolean;
 }
 
-const SingleVolume = ({volName, removeClick, containers}: VolumeProps): React.JSX.Element => {
+const SingleVolume = ({volName, removeClick, containers, usageKnown}: VolumeProps): React.JSX.Element => {
 
   return (
               <div className={`${styles.volumesCard}`}>
@@ -30,7 +31,7 @@ const SingleVolume = ({volName, removeClick, containers}: VolumeProps): React.JS
                         {container.Status}
                       </div>
                     ))
-                  ) : (
+                  ) : usageKnown && (
                     <div>
                       No container found in this volume
                     </div>
@@ -38,7 +39,7 @@ const SingleVolume = ({volName, removeClick, containers}: VolumeProps): React.JS
                 </div>
                 <button
                   className={actions.remove}
-                  disabled={containers.length > 0}
+                  disabled={!usageKnown || containers.length > 0}
                   onClick={() => removeClick(volName)}
                 >
                   {containers.length ? 'In use' : 'Remove volume'}

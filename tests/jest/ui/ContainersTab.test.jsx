@@ -1,7 +1,11 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import Containers from '../../../ui/src/components/Containers/Containers';
 import { ContainerService } from '../../../ui/src/models/docker/ContainerService';
+import { NetworkService } from '../../../ui/src/models/docker/NetworkService';
 import Alert from '../../../ui/src/components/Alert/Alert';
+import Network from '../../../ui/src/components/Network/Network';
+import SharedLayout from '../../../ui/src/components/SharedLayout/SharedLayout';
 import { renderDocketeer, desktopRequest } from '../support/ui-fixture';
 
 const running = { ID: 'a', Names: 'api', Image: 'api:v1' };
@@ -30,7 +34,7 @@ test.each([
   await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
   expect(request.mock.calls[0]).toEqual([{ method, url, data, headers: {} }]);
   expect(request.mock.calls.slice(1).map(([r]) => r.url).sort()).toEqual([
-    '/api/docker/container/running', '/api/docker/container/stopped',
+    '/api/docker/container/running?size=0', '/api/docker/container/stopped?size=0',
   ]);
 });
 
@@ -41,21 +45,83 @@ test('empty inventory presents the existing loading state', () => {
 });
 
 test('Networks attaches the selected container and refreshes membership', async () => {
-  const request = desktopRequest(async ({ url }) => url === '/api/docker/container/running'
-    ? [{ ...running, Networks: ['demo'] }] : []);
+  const network = { networkId: 'a'.repeat(64), networkName: 'demo', containers: [] };
+  let connected = false;
+  const request = desktopRequest(async ({ method, url }) => {
+    if (method === 'POST') { connected = true; return; }
+    if (url === '/api/docker/container/running?size=0') return [{ ...running, Networks: ['demo'] }];
+    return [{ ...network, containers: connected ? [{ ID: running.ID, Name: running.Names }] : [] }];
+  });
   renderDocketeer(<Containers />, {
     containers: { runningList: [{ ...running, Networks: [] }], stoppedList: [] },
-    networks: { networkContainerList: [{ networkId: 'a'.repeat(64), networkName: 'demo', containers: [] }] },
   });
+  expect(request).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Manage networks' }));
   expect(screen.getByRole('dialog', { name: 'Manage networks' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
   await waitFor(() => expect(request.mock.calls).toEqual([
+    [expect.objectContaining({ url: '/api/docker/network/container', method: 'GET' })],
     [expect.objectContaining({ url: '/api/docker/network/container', method: 'POST', data: { networkName: 'a'.repeat(64), containerName: running.ID } })],
     [expect.objectContaining({ url: '/api/docker/network/container', method: 'GET' })],
-    [expect.objectContaining({ url: '/api/docker/container/running', method: 'GET' })],
+    [expect.objectContaining({ url: '/api/docker/container/running?size=0', method: 'GET' })],
   ]));
-  expect(await screen.findByText('demo', { selector: 'p' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: 'Disconnect' })).toBeTruthy();
+});
+
+test('the Containers route skips network inventory and the Networks route loads it', async () => {
+  const request = desktopRequest(async ({ url }) => {
+    if (url === '/api/docker/container/running?size=0') return [running];
+    if (url === '/api/docker/network/container') {
+      return [{ networkId: 'a'.repeat(64), networkName: 'demo', containers: [] }];
+    }
+    return [];
+  });
+  renderDocketeer(<MemoryRouter initialEntries={['/containers']}>
+    <Link to="/network">Open Networks overview</Link>
+    <Routes><Route element={<SharedLayout />}>
+      <Route path="/containers" element={<Containers />} />
+      <Route path="/network" element={<Network />} />
+    </Route></Routes>
+  </MemoryRouter>);
+  await screen.findByRole('button', { name: 'Manage networks' });
+  expect(request.mock.calls.map(([call]) => call.url)).toEqual([
+    '/api/docker/container/running?size=0', '/api/docker/container/stopped?size=0',
+  ]);
+  fireEvent.click(screen.getByRole('link', { name: 'Open Networks overview' }));
+  expect(await screen.findByText('demo', { selector: 'th' })).toBeTruthy();
+  expect(request.mock.calls.map(([call]) => call.url)).toEqual([
+    '/api/docker/container/running?size=0', '/api/docker/container/stopped?size=0', '/api/docker/network/container',
+  ]);
+});
+
+test('the network dialog discards a closed session response, handles failure and retries', async () => {
+  const stale = Promise.withResolvers();
+  const current = Promise.withResolvers();
+  const network = networkName => [{ networkId: 'a'.repeat(64), networkName, containers: [] }];
+  const request = desktopRequest().mockImplementationOnce(() => stale.promise)
+    .mockImplementationOnce(() => current.promise).mockResolvedValueOnce(network('fresh'));
+  const read = jest.spyOn(NetworkService, 'getAllContainersOnAllNetworks');
+  renderDocketeer(<Containers />, {
+    containers: { runningList: [running], stoppedList: [] },
+    networks: { networkContainerList: network('cached') },
+  });
+  const open = () => fireEvent.click(screen.getByRole('button', { name: 'Manage networks' }));
+  open();
+  expect(screen.getByText('Loading network memberships…')).toBeTruthy();
+  expect(screen.queryByText('cached')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(read.mock.calls[0][0].aborted).toBe(true);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  open();
+  await act(async () => stale.resolve(network('stale')));
+  expect(screen.queryByText('stale')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Connect' })).toBeNull();
+  await act(async () => current.reject(new Error('Docker unavailable')));
+  expect(screen.getByRole('alert').textContent).toBe('Could not load network memberships.');
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+  expect(await screen.findByText('fresh')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Connect' }).disabled).toBe(false);
+  expect(request).toHaveBeenCalledTimes(3);
 });
 
 test('hidden and unmounted Desktop views cancel exactly their pending guest reads', async () => {
@@ -167,21 +233,23 @@ test('applying an unchanged metric filter preserves the hidden metric', async ()
 test('equal network names and a reused container name use the selected Docker identities', async () => {
   const container = { ...running, ID: '0123456789ab' };
   const networks = [
-    { networkId: 'one', networkName: 'shared', containers: [{ ID: 'f'.repeat(64), Name: container.Names }] },
-    { networkId: 'two', networkName: 'shared', containers: [{ ID: container.ID.padEnd(64, '0'), Name: 'previous-name' }] },
+    { networkId: '1'.repeat(64), networkName: 'shared', containers: [{ ID: 'f'.repeat(64), Name: container.Names }] },
+    { networkId: '2'.repeat(64), networkName: 'shared', containers: [{ ID: container.ID.padEnd(64, '0'), Name: 'previous-name' }] },
   ];
-  const request = desktopRequest(async ({ method }) => method === 'GET' ? networks : undefined);
+  const request = desktopRequest(async ({ method, url }) => method === 'GET' ?
+    (url === '/api/docker/network/container' ? networks : [container]) : undefined);
   renderDocketeer(<Containers />, {
     containers: { runningList: [container], stoppedList: [] },
     networks: { networkContainerList: networks },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Manage networks' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
-    method: 'DELETE', url: '/api/docker/network/removeContainer?networkName=two&containerName=' + container.ID,
+    method: 'DELETE', url: '/api/docker/network/removeContainer?networkName=' + networks[1].networkId + '&containerName=' + container.ID,
   })));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Connect' }).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
-    method: 'POST', data: { networkName: 'one', containerName: container.ID },
+    method: 'POST', data: { networkName: networks[0].networkId, containerName: container.ID },
   })));
 });

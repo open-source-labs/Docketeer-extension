@@ -1,15 +1,15 @@
 const { container, json } = require('../support/engine-inventory.cjs');
 const { engineRequest, inspect } = require('../../../backend/controllers/docker/engine');
-jest.mock('../../../backend/controllers/osv/job', () => ({ withInventory: jest.fn() }));
+jest.mock('../../../backend/controllers/osv/job', () => ({ readInventory: jest.fn() }));
 jest.mock('../../../backend/controllers/osv/service', () => ({ queryInventory: jest.fn() }));
-const { withInventory } = require('../../../backend/controllers/osv/job');
+const { readInventory } = require('../../../backend/controllers/osv/job');
 const { queryInventory } = require('../../../backend/controllers/osv/service');
 const { nativeIndex, onlineScanSummary, saveNative } = require('../../../backend/db/history');
 const id = 'sha256:' + 'a'.repeat(64);
 function scanner(findings, identity = id) {
   inspect.mockResolvedValue({ Id: identity });
-  withInventory.mockImplementation((_owner, image, consume) => consume(
-    {packages:['fixture'],unsupported:0,extractionWarnings:false},'linux/amd64',new AbortController().signal,image,Date.now(),{exportMs:12,discoveryMs:8,cached:false}));
+  readInventory.mockImplementation(async (_owner, image) => ({ inventory:{packages:['fixture'],unsupported:0,extractionWarnings:false},
+    platform:'linux/amd64',archiveIdentity:image,discoveredAt:Date.now(),stages:{exportMs:12,discoveryMs:8,cached:false} }));
   queryInventory.mockResolvedValue({everything:findings,queried:1,skipped:0});
 }
 const { serve } = require('../support/route-server.cjs');
@@ -112,6 +112,69 @@ test('container sizes distinguish explicit zero, missing and unavailable writabl
   expect(JSON.parse(result.text).map(row => row.Size)).toEqual(['0B', 'N/A', 'N/A (virtual 2kB)', '42B (virtual 2kB)']);
 });
 
+test.each([
+  ['container/running', '/containers/json'],
+  ['container/stopped', '/containers/json?filters=' + encodeURIComponent(JSON.stringify({ status: ['exited'] }))],
+  ['volume/project_data/containers', '/containers/json?all=1&filters=' + encodeURIComponent(JSON.stringify({ volume: ['project_data'] }))],
+])('%s can skip size calculation without changing the container fields used by the UI', async (path, enginePath) => {
+  engineRequest.mockResolvedValueOnce(json([{ ...container(), SizeRw: 'ignored', SizeRootFs: 'ignored' }]));
+  const response = await request('GET', '/api/docker/' + path + '?size=0');
+  expect(response.status).toBe(200);
+  const [row] = JSON.parse(response.text);
+  expect(row).toMatchObject({ ID: 'a'.repeat(12), Names: 'api', Networks: path === 'container/running' ? [] : '' });
+  expect(row).not.toHaveProperty('Size');
+  expect(engineRequest.mock.calls).toEqual([[expect.anything(), 'GET', enginePath, [200], undefined, 56]]);
+});
+
+test.each(['size=2', 'size=0&size=0'])('an invalid size option is rejected before contacting Docker (%s)', async query => {
+  expect((await request('GET', '/api/docker/container/running?' + query)).status).toBe(400);
+  expect(engineRequest).not.toHaveBeenCalled();
+});
+
+const volume = Name => ({ Name, Driver: 'local', Scope: 'local', Mountpoint: '/var/lib/docker/volumes/' + Name });
+const namedVolume = Name => ({ Type: 'volume', Name, Driver: 'local' });
+
+test('the volume inventory joins exact volume names across all container states using two Engine reads', async () => {
+  engineRequest.mockResolvedValueOnce(json({ Volumes: ['data', 'cache', 'bind-only', 'image-only'].map(volume) }))
+    .mockResolvedValueOnce(json([
+      { ...container(), Mounts: [namedVolume('data'), namedVolume('data'), namedVolume('cache')] },
+      { ...container('b', 'worker'), State: 'exited', Status: 'Exited (0)', Mounts: [namedVolume('data')] },
+      { ...container('c', 'new'), State: 'created', Status: 'Created', Mounts: [namedVolume('cache')] },
+      { ...container('d'), Mounts: [
+        { Type: 'bind', Name: 'bind-only', Source: 'data', Destination: '/data' },
+        { Type: 'image', Name: 'image-only', Source: 'cache' },
+        namedVolume('DATA'),
+      ] },
+      container('e'),
+    ]));
+  const response = await request('GET', '/api/docker/volume/memberships');
+  expect(response.status).toBe(200);
+  const rows = JSON.parse(response.text);
+  expect(rows.map(({ Name, containers }) => [Name, containers.map(({ ID, Names, State, Status }) => [ID, Names, State, Status])])).toEqual([
+    ['data', [['a'.repeat(64), 'api', 'running', 'Up 2 seconds'], ['b'.repeat(64), 'worker', 'exited', 'Exited (0)']]],
+    ['cache', [['a'.repeat(64), 'api', 'running', 'Up 2 seconds'], ['c'.repeat(64), 'new', 'created', 'Created']]],
+    ['bind-only', []],
+    ['image-only', []],
+  ]);
+  expect(engineRequest.mock.calls).toEqual([
+    [expect.anything(), 'GET', '/volumes', [200]],
+    [expect.anything(), 'GET', '/containers/json?all=1', [200], undefined, 56],
+  ]);
+});
+
+test.each([
+  ['absent', undefined], ['null', null], ['an object', {}], ['an invalid entry', [null]],
+  ['unknown type', [{ Type: 'mystery', Name: 'data' }]], ['absent type', [{ Name: 'data' }]],
+  ['absent name', [{ Type: 'volume', Source: 'data' }]], ['empty name', [namedVolume('')]],
+])('volume membership fails closed when mount metadata is %s', async (_label, Mounts) => {
+  engineRequest.mockResolvedValueOnce(json({ Volumes: [volume('data')] }))
+    .mockResolvedValueOnce(json([{ ...container(), Mounts }]));
+  const response = await request('GET', '/api/docker/volume/memberships');
+  expect(response.status).toBe(502);
+  expect(JSON.parse(response.text)).toBe('Invalid inventory result');
+  expect(engineRequest).toHaveBeenCalledTimes(2);
+});
+
 test('malformed Engine inventory cannot become an empty successful result', async () => {
   engineRequest.mockResolvedValueOnce(json({ Warnings: ['fixture'] }));
   const response = await request('GET', '/api/docker/volume');
@@ -152,7 +215,7 @@ test('image inventory supplies full identity and scan names without a cache', as
   const response = await request('GET', '/api/docker/image');
   expect(response.status).toBe(200);
   expect(JSON.parse(response.text).map(row => [row.ID, row.ScanName])).toEqual([[id, 'web:v1'], [id, 'web:v2']]);
-  expect(withInventory).not.toHaveBeenCalled();
+  expect(readInventory).not.toHaveBeenCalled();
   expect(engineRequest.mock.calls).toEqual([[expect.anything(), 'GET', '/images/json', [200]]]);
 });
 
@@ -160,7 +223,7 @@ test('an unverified Docker identity rejects before external queries or discovery
   scanner([], 'unverifiable');
   const reply = await request('POST','/api/docker/image/scan',{scanName:'missing:v1',timeStamp:'now',disclosure:'osv-package-metadata'});
   expect(reply.status).toBe(502);
-  expect(withInventory).not.toHaveBeenCalled();
+  expect(readInventory).not.toHaveBeenCalled();
 });
 
 test('only a confirmed SQLite write marks the submitted revision saved', async () => {

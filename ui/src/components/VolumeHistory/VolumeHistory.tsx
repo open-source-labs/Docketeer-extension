@@ -15,10 +15,9 @@ const VolumeHistory = (): React.JSX.Element => {
   const [volumeName, setVolumeName]  = useState('');
   const [filter, setFilter] = useState('');
 
-  const inventory = useAppSelector(
-    (state) => state.volumes.inventory
-  );
-
+  const { inventory, inventoryRequest, inventoryStatus } = useAppSelector(state => state.volumes);
+  const loading = Boolean(inventoryRequest) || !inventoryStatus;
+  const usageKnown = !loading && inventoryStatus === 'ready';
 
   const dispatch = useAppDispatch();
   const filterVolumeList = inventory.filter(volume => volume.Name.toLowerCase().includes(filter.toLowerCase()));
@@ -70,8 +69,11 @@ const VolumeHistory = (): React.JSX.Element => {
         <div className={styles.volumesDisplay}>
           {filterVolumeList.map(volume => (
             <SingleVolume key={volume.Name} volName={volume.Name} containers={volume.containers}
+              usageKnown={usageKnown}
               removeClick={name => dispatch(requestConfirmation({ kind: 'volume', action: 'remove', id: name, name }))} />
           ))}
+          {loading && <p role="status">Checking volume usage…</p>}
+          {!loading && inventoryStatus === 'unavailable' && <p role="status">Volume usage unavailable.</p>}
         </div>
       </div>
     </main>

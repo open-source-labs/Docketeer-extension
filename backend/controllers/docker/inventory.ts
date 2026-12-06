@@ -4,10 +4,11 @@ import type { RequestHandler, Response } from 'express';
 import { isNetworkMember } from '../../contracts/dockerInventory';
 import { isRecord } from '../../contracts/record';
 import { engineJson, engineSession, engineRequest, inspect } from './engine';
-import { containerSummary } from './containerSummary';
-import { imageSummaries, invalid, networkSummary, object, objects, volumeSummary } from './summary';
+import { resourceName } from '../../commandInput';
+import { containerName, containerSummary } from './containerSummary';
+import { imageSummaries, invalid, networkSummary, object, objects, string, volumeSummary } from './summary';
 import { CommandError, maxOutputBytes } from '../operation';
-import type { DockerImage, NetworkContainerType, NetworkType, NetworkAndContainer } from '../../../types';
+import type { DockerImage, NetworkContainerType, NetworkType, NetworkAndContainer, VolumeContainer, VolumeWithContainers } from '../../../types';
 
 function bounded<T>(rows: Iterable<T>) {
   const result: T[] = [];
@@ -20,13 +21,15 @@ function bounded<T>(rows: Iterable<T>) {
   return result;
 }
 
-export async function listContainers(res: Response, scope: 'running' | 'stopped' | 'volume', volume?: string) {
-  const filter = scope === 'stopped' ? { status: ['exited'] } : scope === 'volume' ? { volume: [volume] } : undefined;
-  const query = new URLSearchParams({ size: '1' });
-  if (scope === 'volume') query.set('all', '1');
+export async function listContainers(res: Response, scope: 'running' | 'stopped' | { volume: string }, includeSize: boolean) {
+  const filter = scope === 'stopped' ? { status: ['exited'] } : typeof scope === 'object' ? { volume: [scope.volume] } : undefined;
+  const query = new URLSearchParams();
+  if (includeSize) query.set('size', '1');
+  if (typeof scope === 'object') query.set('all', '1');
   if (filter) query.set('filters', JSON.stringify(filter));
-  const data = engineJson(await engineRequest(res, 'GET', '/containers/json?' + query.toString(), [200], undefined, 56));
-  return bounded(objects(data).map(row => containerSummary(row, scope === 'running')));
+  const path = query.size ? '/containers/json?' + query : '/containers/json';
+  const data = engineJson(await engineRequest(res, 'GET', path, [200], undefined, 56));
+  return bounded(objects(data).map(row => containerSummary(row, scope === 'running', includeSize)));
 }
 
 export async function listImages(res: Response): Promise<DockerImage[]> {
@@ -39,6 +42,42 @@ export async function listVolumes(res: Response) {
   const data = object(engineJson(await engineRequest(res, 'GET', '/volumes', [200])));
   if (!('Volumes' in data)) return invalid();
   return bounded(objects(data.Volumes ?? []).map(volumeSummary));
+}
+
+const mountTypes = new Set(['volume', 'bind', 'tmpfs', 'npipe', 'cluster', 'image']);
+
+export async function volumeMemberships(res: Response): Promise<VolumeWithContainers[]> {
+  const [volumes, data] = await Promise.all([
+    listVolumes(res),
+    engineRequest(res, 'GET', '/containers/json?all=1', [200], undefined, 56),
+  ]);
+  const memberships = new Map<string, VolumeWithContainers>();
+  for (const volume of volumes) {
+    if (!resourceName(volume.Name) || memberships.has(volume.Name)) return invalid();
+    memberships.set(volume.Name, { ...volume, containers: [] });
+  }
+  for (const row of objects(engineJson(data))) {
+    const mounted = new Set<VolumeWithContainers>();
+    // Engine returns an empty array for containers without mounts. Missing or
+    // malformed metadata cannot establish that any volume is unused.
+    for (const mount of objects(row.Mounts)) {
+      if (!mountTypes.has(string(mount.Type))) return invalid();
+      if (mount.Type !== 'volume') continue;
+      const name = string(mount.Name);
+      if (!resourceName(name)) return invalid();
+      const volume = memberships.get(name);
+      if (volume) mounted.add(volume);
+    }
+    if (!mounted.size) continue;
+
+    const ID = string(row.Id);
+    if (!/^[a-f0-9]{64}$/.test(ID)) return invalid();
+    const member: VolumeContainer = {
+      ID, Names: containerName(row.Names) || ID.slice(0, 12), State: string(row.State), Status: string(row.Status),
+    };
+    for (const volume of mounted) volume.containers.push(member);
+  }
+  return bounded(memberships.values());
 }
 
 export async function listNetworks(res: Response) {

@@ -94,6 +94,15 @@ def check(image):
             volumes = [v for v in api('GET', 'volume', 200) if v['Name'] == volume]
             assert len(volumes) == 1 and volumes[0]['Labels'] == f.label
             assert api('GET', 'volume/' + volume + '/containers', 200) == []
+            with Fixture(network=False) as member_fixture:
+                member = member_fixture.run(image, '--cap-drop', 'ALL', '--read-only', '--entrypoint', 'node',
+                                            '--mount', f'type=volume,source={volume},target=/fixture-volume',
+                                            command=['-e', 'process.exit(0)'])
+                assert docker('wait', member).strip() == b'0'
+                memberships = [v for v in api('GET', 'volume/memberships', 200) if v['Name'] == volume]
+                assert len(memberships) == 1
+                assert [(c['ID'], c['State']) for c in memberships[0]['containers']] == [(member, 'exited')]
+            assert [v['containers'] for v in api('GET', 'volume/memberships', 200) if v['Name'] == volume] == [[]]
             api('DELETE', 'volume/' + volume, 204)
             api('DELETE', 'volume/' + volume, 404)
         finally:

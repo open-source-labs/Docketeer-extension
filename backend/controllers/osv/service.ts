@@ -64,6 +64,104 @@ async function request(path:string,signal:AbortSignal,body?:string) {
   throw new CommandError(503,'Google OSV is unavailable. Retry the scan later.');
 }
 
+type Advisory = Readonly<Pick<ScanFinding, 'Severity' | 'Rating source' | 'Description'> & {
+  'Reported severity vectors': string;
+  Aliases: string;
+  Modified: string;
+}>;
+type DetailResult = { detail: Advisory } | { error: unknown };
+type DetailFlight = { controller: AbortController; waiters: Set<(result: DetailResult) => void> };
+const detailFlights = new Map<string, DetailFlight>();
+const advisoryCache = new Map<string, { detail: Advisory; bytes: number; expiry: number }>();
+let advisoryBytes = 0;
+
+function cacheAdvisory(key: string, detail: Advisory) {
+  const bytes = Buffer.byteLength(key) + Buffer.byteLength(JSON.stringify(detail));
+  if (bytes > 16 * 1024) return;
+  for (const [oldKey, entry] of advisoryCache) {
+    if (advisoryCache.size < 1024 && advisoryBytes + bytes <= 2 * 1024 ** 2) break;
+    advisoryCache.delete(oldKey);
+    advisoryBytes -= entry.bytes;
+  }
+  advisoryCache.set(key, { detail, bytes, expiry: performance.now() + 15 * 60_000 });
+  advisoryBytes += bytes;
+}
+
+// Date.parse truncates fractional seconds after milliseconds. Preserve the
+// rest of the revision when determining which endpoint has the newer document.
+function fractionAfterMilliseconds(value: string) {
+  return /\d{2}:\d{2}:\d{2}\.\d{3}(\d+)/.exec(value)?.[1]?.replace(/0+$/, '') ?? '';
+}
+
+async function readAdvisory(id: string, modified: string, signal: AbortSignal) {
+  const doc = await request('vulns/' + encodeURIComponent(id), signal);
+  if (!isRecord(doc) || doc.id !== id || typeof doc.modified !== 'string' || !Number.isFinite(Date.parse(doc.modified)) ||
+      doc.withdrawn || !Array.isArray(doc.affected) || !doc.affected.length ||
+      (doc.aliases !== undefined && (!Array.isArray(doc.aliases) || !doc.aliases.every(v => typeof v === 'string' && advisoryId.test(v))))) throw invalid();
+  const difference = Date.parse(doc.modified) - Date.parse(modified);
+  const docFraction = fractionAfterMilliseconds(doc.modified), matchFraction = fractionAfterMilliseconds(modified);
+  if (difference > 0 || (difference === 0 && docFraction > matchFraction)) throw invalid();
+  if (difference < 0 || docFraction < matchFraction) {
+    // The batch confirms the match, but its detail endpoint has not caught up.
+    const detail: Advisory = { Severity: 'Unknown', 'Rating source': 'Awaiting current OSV advisory details',
+      'Reported severity vectors': '', Aliases: '', Modified: modified, Description: '' };
+    return { detail, exact: false };
+  }
+  const vectors = doc.severity ?? [];
+  if (!Array.isArray(vectors) || !vectors.every(v => isRecord(v) && typeof v.type === 'string' && typeof v.score === 'string')) throw invalid();
+  const rating = await rateFinding(isRecord(doc.database_specific) ? doc.database_specific.severity : undefined, vectors);
+  const detail: Advisory = { ...rating, 'Reported severity vectors': vectors.map(v => v.type + ' ' + v.score).join(', '),
+    Aliases: (doc.aliases as string[] | undefined)?.join(', ') ?? '', Modified: doc.modified,
+    Description: typeof doc.summary === 'string' ? doc.summary.slice(0, 1024) : '' };
+  return { detail, exact: doc.modified === modified };
+}
+
+function advisory(id: string, modified: string, signal: AbortSignal): Promise<Advisory> {
+  signal.throwIfAborted();
+  const key = JSON.stringify([id, modified]);
+  const cached = advisoryCache.get(key);
+  if (cached) {
+    advisoryCache.delete(key);
+    if (cached.expiry > performance.now()) {
+      advisoryCache.set(key, cached);
+      return Promise.resolve(cached.detail);
+    }
+    advisoryBytes -= cached.bytes;
+  }
+  let flight = detailFlights.get(key);
+  if (!flight) {
+    const current: DetailFlight = { controller: new AbortController(), waiters: new Set() };
+    flight = current;
+    detailFlights.set(key, current);
+    const finish = (result: DetailResult) => {
+      if (detailFlights.get(key) === current) detailFlights.delete(key);
+      for (const deliver of current.waiters) deliver(result);
+    };
+    void readAdvisory(id, modified, current.controller.signal).then(({ detail, exact }) => {
+      if (exact && !current.controller.signal.aborted) cacheAdvisory(key, detail);
+      finish({ detail });
+    }, error => finish({ error }));
+  }
+  const shared = flight;
+  return new Promise((resolve, reject) => {
+    const deliver = (result: DetailResult) => {
+      shared.waiters.delete(deliver);
+      signal.removeEventListener('abort', cancel);
+      if ('detail' in result) resolve(result.detail);
+      else reject(result.error);
+    };
+    const cancel = () => {
+      deliver({ error: signal.reason });
+      if (shared.waiters.size) return;
+      if (detailFlights.get(key) === shared) detailFlights.delete(key);
+      shared.controller.abort();
+    };
+    shared.waiters.add(deliver);
+    signal.addEventListener('abort', cancel, { once: true });
+    if (signal.aborted) cancel();
+  });
+}
+
 type BatchItem={coord:Coordinate;token:string;seen:Set<string>};
 export async function queryInventory(raw:unknown[],signal:AbortSignal) {
   const unique=new Map<string,Coordinate>();
@@ -109,23 +207,11 @@ export async function queryInventory(raw:unknown[],signal:AbortSignal) {
   let projectedBytes=0;
   async function details() {
     for (const [id,hit] of iterator) {
-      const doc=await request('vulns/'+encodeURIComponent(id),lifetime);
-      if (!isRecord(doc) || doc.id!==id || typeof doc.modified!=='string' || !Number.isFinite(Date.parse(doc.modified)) || Date.parse(doc.modified)>Date.parse(hit.modified) ||
-          doc.withdrawn || !Array.isArray(doc.affected) || !doc.affected.length ||
-          (doc.aliases!==undefined && (!Array.isArray(doc.aliases) || !doc.aliases.every(v=>typeof v==='string' && advisoryId.test(v))))) throw invalid();
-      // The batch endpoint confirms the match for the queried package version.
-      // Older detail documents may describe a different set of affected releases.
-      const staleDetails = Date.parse(doc.modified) < Date.parse(hit.modified);
-      const aliases=staleDetails ? '' : (doc.aliases as string[]|undefined)?.join(', ') ?? '';
-      const reported=!staleDetails && isRecord(doc.database_specific)?doc.database_specific.severity:undefined;
-      const vectors=staleDetails ? [] : doc.severity ?? [];
-      if (!Array.isArray(vectors) || !vectors.every(v=>isRecord(v) && typeof v.type==='string' && typeof v.score==='string')) throw invalid();
-      const rating=staleDetails ? {Severity:'Unknown' as const,'Rating source':'Awaiting current OSV advisory details'} : await rateFinding(reported,vectors);
-      const scores=vectors.map(v=>v.type+' '+v.score).join(', ');
+      const detail=await advisory(id,hit.modified,lifetime);
+      lifetime.throwIfAborted();
       for (const coord of hit.packages) {
-        const finding={Package:coord.name,'Version Installed':coord.version,'Vulnerability ID':id,...rating,'Data Source':'https://osv.dev/vulnerability/'+encodeURIComponent(id),
-          Ecosystem:coord.ecosystem,'Reported severity vectors':scores,Aliases:aliases,Modified:staleDetails?hit.modified:doc.modified,
-          Description:!staleDetails && typeof doc.summary==='string'?doc.summary.slice(0,1024):''};
+        const finding={Package:coord.name,'Version Installed':coord.version,'Vulnerability ID':id,...detail,
+          'Data Source':'https://osv.dev/vulnerability/'+encodeURIComponent(id),Ecosystem:coord.ecosystem};
         projectedBytes+=Buffer.byteLength(JSON.stringify(finding));
         if (projectedBytes>6*1024**2) throw invalid();
         everything.push(finding);

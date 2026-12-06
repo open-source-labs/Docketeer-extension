@@ -6,6 +6,7 @@ import { NetworkService } from '../../../ui/src/models/docker/NetworkService';
 import { VolumeService } from '../../../ui/src/models/docker/VolumeService';
 import { ContainerService } from '../../../ui/src/models/docker/ContainerService';
 import { ImageService } from '../../../ui/src/models/docker/ImageService';
+import { osvConfig, osvSource, osvVersion } from '../../../backend/contracts/osv';
 
 async function unlock() {
   const token = randomBytes(32).toString('hex');
@@ -23,6 +24,57 @@ test('network attachment uses the Desktop service and forwards the two identitie
     url: '/api/docker/network/container', method: 'POST', data: { networkName: 'bridge', containerName: 'api' }, headers: {},
   }]]);
   expect(fetch).not.toHaveBeenCalled();
+});
+
+const imageId = 'sha256:' + 'a'.repeat(64);
+const scanResult = { scanId:'revision', timeStamp:'now', saved:false, vulnerabilites:{}, everything:[], provenance:{
+  engine:'osv', version:osvVersion, source:osvSource, configuration:osvConfig, image:imageId, archiveIdentity:imageId,
+  platform:'linux/amd64', discoveredAt:1, completedAt:2, coverage:'discovered-package-versions',
+  completeness:'queried', freshness:'unknown', discovered:1, queried:1, skipped:0, extractionWarnings:false,
+} };
+
+test.each([['scan', false], ['rescan', true]])('Desktop %s cancels promptly using a unique request token', async (route, force) => {
+  const pending = new Promise(() => {});
+  const request = jest.fn(({url}) => url.endsWith('/cancel') ? Promise.resolve() : pending);
+  createDockerDesktopClient.mockReturnValue({ extension: { vm: { service: { request } } } });
+  const first = new AbortController(), second = new AbortController();
+  const a = ImageService.scan('web:v1', 'now', force, first.signal, imageId);
+  const b = ImageService.scan('web:v1', 'now', force, second.signal, imageId);
+  const [startA, startB] = request.mock.calls.map(([call]) => call);
+  expect(startA.url).toBe('/api/docker/image/' + route);
+  expect(startA.data.token).toMatch(/^[a-f0-9-]{36}$/);
+  expect(startB.data.token).not.toBe(startA.data.token);
+  first.abort();
+  await expect(a).rejects.toMatchObject({ name:'AbortError' });
+  expect(request.mock.calls[2][0]).toMatchObject({ url:'/api/docker/image/scan/cancel', data:{token:startA.data.token} });
+  second.abort();
+  await expect(b).rejects.toMatchObject({ name:'AbortError' });
+  expect(request.mock.calls[3][0].data).toEqual({token:startB.data.token});
+});
+
+test('a completed Desktop scan removes the abort listener', async () => {
+  const request = jest.fn().mockResolvedValue(scanResult);
+  createDockerDesktopClient.mockReturnValue({ extension: { vm: { service: { request } } } });
+  const lifetime = new AbortController();
+  await expect(ImageService.scan('web:v1', 'now', false, lifetime.signal, imageId)).resolves.toEqual(scanResult);
+  lifetime.abort();
+  await Promise.resolve();
+  expect(request).toHaveBeenCalledTimes(1);
+});
+
+test('browser scan uses the fetch abort signal', async () => {
+  createDockerDesktopClient.mockReturnValue(null);
+  await unlock();
+  const lifetime = new AbortController();
+  fetch.mockImplementation((_url, options) => new Promise((_resolve, reject) => {
+    expect(options.signal).toBe(lifetime.signal);
+    expect(JSON.parse(options.body)).not.toHaveProperty('token');
+    options.signal.addEventListener('abort', () => reject(options.signal.reason), { once:true });
+  }));
+  const pending = ImageService.scan('web:v1', 'now', false, lifetime.signal, imageId);
+  lifetime.abort();
+  await expect(pending).rejects.toMatchObject({ name:'AbortError' });
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 test('browser fallback serializes request data and preserves the response', async () => {

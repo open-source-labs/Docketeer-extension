@@ -9,6 +9,7 @@
 .header h2 { font-size: 1.2rem; }
 .header p { margin-top: .2rem; color: light-dark(#435366, #c1ced9); font-size: .92rem; }
 .containerNetworks { overflow-y: auto; min-height: 0; padding-inline: 1.25rem; }
+.feedback { padding-block: .75rem; }
 .networkDiv {
   display: grid; grid-template-columns: minmax(0, 1fr) var(--action-width);
   gap: .75rem; align-items: center; padding-block: .65rem;

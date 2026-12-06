@@ -6,7 +6,10 @@ import { dismissConfirmation } from '../../reducers/confirmationReducer';
 
 import SideBar from '../../components/SideBar/SideBar';
 import styles from './SharedLayout.module.css';
-import docketeerLogo from '../../../assets/docketeer-logo-light.png';
+import logoPng from '../../../assets/docketeer-navbar.png';
+import logo48 from '../../../assets/docketeer-navbar-48.webp?no-inline';
+import logo80 from '../../../assets/docketeer-navbar-80.webp?no-inline';
+import logo128 from '../../../assets/docketeer-navbar-128.webp';
 import MenuIcon from '../../../assets/menu_icon_36dp.svg';
 import {
   fetchRunningContainers,
@@ -57,7 +60,7 @@ function SharedLayout(): React.JSX.Element {
     if (route === '/containers' || route === '/logs') {
       requests.push(dispatch(fetchRunningContainers()), dispatch(fetchStoppedContainers()));
     }
-    if (route === '/containers' || route === '/network') requests.push(dispatch(fetchNetworkAndContainer()));
+    if (route === '/network') requests.push(dispatch(fetchNetworkAndContainer()));
     let active = true;
     Promise.all(requests.map(request => request.unwrap())).catch(() => {
       if (active) dispatch(createAlert('Could not refresh Docker inventory.', 5, 'error'));
@@ -77,13 +80,10 @@ function SharedLayout(): React.JSX.Element {
           {/* LOGO */}
           <NavLink to="/" className={styles.logoDiv}>
             <h1>Docketeer</h1>
-            <img
-              className={styles.logo}
-              src={docketeerLogo}
-              alt=""
-              width="45"
-              height="45"
-            ></img>
+            <picture className={styles.logoPicture}>
+              <source type="image/webp" srcSet={`${logo48} 48w, ${logo80} 80w, ${logo128} 128w`} sizes="2.5rem" />
+              <img className={styles.logo} src={logoPng} alt="" width={40} height={40} />
+            </picture>
           </NavLink>
         </div>
         <div className={styles.navSpacer}>

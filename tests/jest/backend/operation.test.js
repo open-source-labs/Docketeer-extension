@@ -38,18 +38,28 @@ test('bounds the wait queue and drops cancelled work before dispatch', async () 
 });
 
 test('limits scanner concurrency and admits interactive requests while scans wait', async () => {
-  const [one, two, three, four] = Array.from({ length: 4 }, () => start(new EventEmitter(), true));
-  const interactive = start();
+  const [one, two, three, four] = Array.from({ length: 4 }, () => start(new EventEmitter(), 'scan'));
+  const interactive = Array.from({ length: 8 }, () => start());
   expect(three.work).toBeNull();
   expect(four.work).toBeNull();
-  interactive.finish(null);
+  expect(interactive.every(job => !!job.work)).toBe(true);
+  const queued = start();
+  const cleanup = start(new EventEmitter(), 'cleanup');
   one.finish(null);
   expect(three.work).toBeTruthy();
   expect(four.work).toBeNull();
+  expect(queued.work).toBeNull();
+  interactive[0].finish(null);
+  expect(cleanup.work).toBeTruthy();
+  expect(queued.work).toBeNull();
+  cleanup.finish(null);
+  expect(queued.work).toBeTruthy();
+  queued.finish(null);
+  for (const job of interactive.slice(1)) job.finish(null);
   two.finish(null);
   three.finish(null);
   four.finish(null);
-  await Promise.all([one,two,three,four,interactive].map(job => job.result));
+  await Promise.all([one,two,three,four,...interactive,queued,cleanup].map(job => job.result));
 });
 
 test('time and output budgets accumulate across one request', async () => {
@@ -68,7 +78,7 @@ test('time and output budgets accumulate across one request', async () => {
 test('shutdown drains active work and still admits receipt cleanup', async () => {
   let scheduler;
   jest.isolateModules(() => { scheduler = jest.requireActual(modulePath); });
-  const job = start(new EventEmitter(), true, scheduler.runOperation);
+  const job = start(new EventEmitter(), 'scan', scheduler.runOperation);
   scheduler.cancelCommands();
   expect(job.work.signal.aborted).toBe(true);
   job.finish(null);
