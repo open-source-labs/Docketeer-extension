@@ -6,15 +6,13 @@ import NativeAlerts from './NativeAlerts';
 import { isAlertReport, type AlertReport } from '../../../../backend/contracts/nativeAlerts';
 import NativeSnapshotSave from '../Snapshots/NativeSnapshotSave';
 import { useEffect, useState } from 'react';
-import { Chart as ChartJS, LineElement, LinearScale, PointElement, Tooltip, Legend } from 'chart.js';
-import { Line } from 'react-chartjs-2';
+import LinePlot from '../LinePlot';
 import { historyMetrics, isPoint, type HistoryMetric, type HistoryPoint } from '../../../../backend/contracts/monitoring';
 import { isContainerIdentity, type ContainerIdentity } from '../../../../backend/contracts/writableLayer';
 import { isRecord } from '../../../../backend/contracts/record';
 import { ddClientRequest } from '../../models/ddClientRequest';
 import styles from './Metrics.module.css';
 
-ChartJS.register(LineElement, LinearScale, PointElement, Tooltip, Legend);
 type Series = {container: ContainerIdentity; points: HistoryPoint[]; step:number; partial:boolean};
 type Measurement = Omit<Series, 'container'> & {id:string};
 type Status = {readings?:Reading[];interfaces:ContainerIdentity[];interfacesObserved:number;interfacesEligible:number;alerts:AlertReport|null;state:string;observed:number;running:number;lastSweep:number|null;containers:ContainerIdentity[]};
@@ -66,8 +64,6 @@ function graphPoints(series: Series) {
 function ResourcePlots({ series, unit, label, hours, windowEnd }: { series: Series[]; unit: string; label: string; hours: number; windowEnd: number }) {
   const light = useLightAppearance();
   const seriesColors = light ? ['#23639a', '#99510c'] : ['#8dccf3', '#efb778'];
-  const axisText = light ? '#41546b' : '#afbdcc';
-  const gridColor = light ? '#dce5ee' : '#34414d';
   const format = (n: number | null | undefined) => {
     if (n == null) return 'Unavailable';
     if (unit.startsWith('bytes')) {
@@ -84,13 +80,13 @@ function ResourcePlots({ series, unit, label, hours, windowEnd }: { series: Seri
       <dl><div><dt>Latest mean</dt><dd>{format(s.points[s.points.length - 1]?.v)}</dd></div>
         <div><dt>Highest mean</dt><dd>{format(measured.length ? Math.max(...measured) : null)}</dd></div></dl>
       {measured.length ? (
-<div className={styles.historyChart}><Line aria-label={s.container.name+' '+label+' in '+unit} options={{responsive:true,maintainAspectRatio:false,animation:false,color:axisText,
-        plugins: { legend: {display:false}, tooltip: { callbacks: { title: items => items.length ? timestamp.format(Number(items[0]?.parsed.x)) : '' } } },
-        scales:{x:{grid:{color:gridColor},type:'linear',min:windowEnd-hours*3_600_000,max:windowEnd,
-          afterBuildTicks: scale => { scale.ticks = timeTicks(scale.min, scale.max, hours, scale.chart.width); },
-          ticks:{color:axisText,maxRotation:0,autoSkip:true,autoSkipPadding:12,
-            callback:n=>(hours <= 24 ? clockLabel : dateLabel).format(Number(n))}},y:{grid:{color:gridColor},beginAtZero:true,ticks:{color:axisText},title:{display:true,text:unit,color:axisText}}}}}
-      data={{datasets:[{label:s.container.name,data:graphPoints(s),spanGaps:false,borderColor:seriesColors[i],borderDash:i?[5,3]:[],pointRadius:2}]}} /></div>
+        <div className={styles.historyChart}><LinePlot label={s.container.name+' '+label+' in '+unit}
+          unit={unit} start={windowEnd-hours*3_600_000} end={windowEnd}
+          ticks={width => timeTicks(windowEnd-hours*3_600_000,windowEnd,hours,width).map(({value}) => ({
+            value, label: (hours <= 24 ? clockLabel : dateLabel).format(value),
+          }))}
+          series={[{ name:s.container.name, color:seriesColors[i]!, dashed:i>0, points:graphPoints(s),
+            describe: point => timestamp.format(point.x)+'\n'+s.container.name+': '+format(point.y) }]} /></div>
       ) : <p>No observations in this range.</p>}
     </div>;
   })}</div>;

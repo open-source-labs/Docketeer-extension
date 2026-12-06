@@ -1,2 +1,11 @@
 .graphContainer { display: grid; place-items: center; }
 .pieCanvas { width: min(100%, 24rem, 58vh); }
+.pieCanvas { position: relative; aspect-ratio: 1; display: flex; flex-direction: column; }
+.legend { display: flex; justify-content: center; flex-wrap: wrap; gap: .3rem .65rem; }
+.legend button { display: inline-flex; align-items: center; gap: .3rem; font: inherit; color: var(--surface-text); }
+.legend span { width: 2.5rem; height: .8rem; border: 2px solid #192330; }
+.legend [aria-pressed=false] { text-decoration: line-through; }
+.pie { min-height: 0; flex: 1; width: 100%; }
+.pie g { cursor: pointer; }
+.pie text { fill: #182330; font: 10px Arial,sans-serif; }
+.tooltip { composes: tooltip from '../../LinePlot.module.css'; bottom: 1rem; left: .5rem; max-width: 95%; }

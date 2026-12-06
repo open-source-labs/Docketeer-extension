@@ -239,7 +239,12 @@ test('severity details stay with their image when switching dialog views', async
   const dialog = screen.getByRole('dialog', { name: 'Vulnerability table' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Show severity chart' }));
   expect(await screen.findByRole('dialog', { name: 'Severity chart' })).toBe(dialog);
-  fireEvent.click(screen.getByRole('button', { name: 'View severity table' }));
+  const pie = await within(dialog).findByRole('group', { name: 'Vulnerabilities by severity' });
+  const legend = within(dialog).getByRole('button', { name: 'High', exact: true });
+  fireEvent.click(legend);
+  expect(within(pie).queryByRole('button', { name: 'High 50%' })).toBeNull();
+  fireEvent.click(legend);
+  fireEvent.keyDown(within(pie).getByRole('button', { name: 'High 50%' }), {key:'Enter'});
   expect(await screen.findByRole('dialog', { name: 'Vulnerability table' })).toBe(dialog);
   fireEvent(dialog, new Event('cancel', { cancelable: true }));
   expect(screen.queryByRole('table')).toBeNull();

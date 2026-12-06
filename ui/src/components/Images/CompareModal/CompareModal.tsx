@@ -4,37 +4,14 @@ import ScanDialog from '../../ScanDialog';
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react';
 import styles from './CompareModal.module.css';
 import type { HistoryScan } from '../../../models/docker/ImageService';
-import {
-	Chart as ChartJS,
-	Tooltip as ChartToolTip,
-	Legend,
-	LineElement,
-	PointElement,
-	CategoryScale,
-	LinearScale,
-} from 'chart.js';
-import { Line } from 'react-chartjs-2';
+import LinePlot from '../../LinePlot';
 import { ImageService } from '../../../models/docker/ImageService';
 import { projectScanHistory } from './scanHistory';
-import { changeCards, createCrosshair } from './historyOverlays';
 import { severityLevels } from '../../../../../backend/contracts/scan';
-import type { ChartOptions } from 'chart.js';
-
-ChartJS.register(
-	ChartToolTip,
-	Legend,
-	LineElement,
-	PointElement,
-	CategoryScale,
-	LinearScale
-);
-
-// Bright line colors and point shapes distinguish image tags and stay stable when filtering dates.
-const pointStyles = ['circle', 'rect', 'rectRounded', 'rectRot', 'star', 'triangle'] as const;
 function seriesStyle(name: string, light: boolean) {
   let hash = 0;
   for (const character of name) hash = (Math.imul(hash, 31) + character.charCodeAt(0)) >>> 0;
-  return { borderColor: `hsl(${hash % 360} 70% ${light ? 32 : 72}%)`, pointStyle: pointStyles[hash % pointStyles.length] };
+  return { borderColor: `hsl(${hash % 360} 70% ${light ? 32 : 72}%)`, marker: hash % 6 };
 }
 
 export default function CompareModal({ onClose }: { onClose: () => void }) {
@@ -47,7 +24,6 @@ export default function CompareModal({ onClose }: { onClose: () => void }) {
   const [hidden, setHidden] = useState(new Set<string>());
   const [showChanges, setShowChanges] = useState(false);
   const comparableLoaded = useRef(0);
-  const [crosshairLabel] = useState(createCrosshair);
   useEffect(() => {
     const controller = new AbortController();
     ImageService.getHistory(controller.signal, pageRequest.before).then(page => {
@@ -67,73 +43,11 @@ export default function CompareModal({ onClose }: { onClose: () => void }) {
   const index = selectedId ? history?.findIndex(scan => scan.id === selectedId) ?? -1 : (history?.length ?? 0) - 1;
   const row = history?.[index];
   const projection = useMemo(() => projectScanHistory(history ?? [], new Set()), [history]);
-  const data = useMemo(() => ({
-    labels: projection.labels,
-    datasets: projection.series.map(({ name, data }) => ({
-      label: name, data, ...seriesStyle(name, light), hidden: hidden.has(name),
-      borderWidth: 2, pointRadius: 3, pointHoverRadius: 5, pointHitRadius: 9,
-      pointBackgroundColor: seriesStyle(name, light).borderColor, pointBorderColor: '#18212a',
-    })),
-  }), [projection, hidden, light]);
-  const options: ChartOptions<'line'> = {
-    maintainAspectRatio: false,
-    animation: false,
-		layout: {
-			padding: {
-				bottom: showChanges ? 75 : 0,
-			},
-		},
-		plugins: {
-      changeCards: { changes: showChanges ? projection.changes : [] },
-      legend: { display: false },
-      datalabels: { display: false },
-			tooltip: {
-				// configurate tooltip on hover on each data dot
-				usePointStyle: true,
-				callbacks: {
-					title: (ctx) => {
-						return ctx[0]?.dataset.label ?? '';
-					},
-					label: (ctx) => {
-            const counts = projection.series[ctx.datasetIndex]?.counts[ctx.dataIndex];
-            return [
-              `Total matches: ${ctx.formattedValue}`,
-              ...severityLevels.map(level => `${level}: ${counts?.[level] ?? 0}`),
-            ];
-					},
-					footer: (ctx) => {
-						return ctx[0]?.label ?? '';
-					},
-				},
-				titleFont: {
-					size: 15,
-				},
-				bodyFont: {
-					size: 14,
-				},
-				backgroundColor: '#000f1c',
-				borderWidth: 2,
-        borderColor: ctx => data.datasets[ctx.tooltip.dataPoints?.[0]?.datasetIndex ?? 0]?.borderColor ?? '#086afc',
-			},
-		},
-    scales: {
-      x: {
-        grid: { display: false }, border: { color: '#536171' },
-        ticks: { color: light ? '#41546b' : '#c5d0dd', maxTicksLimit: 5, maxRotation: 0, padding: 8,
-          callback(value) {
-            const label = this.getLabelForValue(Number(value));
-            const parts = label.split(', ');
-            return parts.length === 2 ? [parts[1]!, parts[0]!] : label;
-          },
-        },
-      },
-      y: {
-        beginAtZero: true, border: { display: false },
-        ticks: { color: light ? '#41546b' : '#c5d0dd', maxTicksLimit: 6, precision: 0, padding: 8 },
-        grid: { color: light ? '#dce5ee' : '#34414d', drawTicks: false },
-      },
-    },
-	};
+  const datasets = projection.series.map(({name, data, counts}) => ({
+    name, ...seriesStyle(name, light), points: data.map((y,x) => ({x,y})),
+    describe: (_point: unknown, i: number) => [name, 'Total matches: '+data[i],
+      ...severityLevels.map(level => level+': '+(counts[i]?.[level] ?? 0)), projection.labels[i]].join('\n'),
+  }));
 
 	return (
 		<ScanDialog label="OSV package match history" title="OSV package match history" closeLabel="Close scan history" wide onClose={onClose}>
@@ -150,24 +64,30 @@ export default function CompareModal({ onClose }: { onClose: () => void }) {
 				{comparableCount >= 2 && projection.changes.some((value,i) => i > 0 && value !== null) && <button className={styles.action} type="button" aria-pressed={showChanges}
           onClick={() => setShowChanges(value => !value)}>Show changes between scans</button>}
 				{/* Line Chart */}
-				{comparableCount >= 2 && data.datasets.length > 0 && <div className={styles.graphContainer}>
+				{comparableCount >= 2 && datasets.length > 0 && <div className={styles.graphContainer}>
 					<h3 className={styles.chartTitle}>Package matches by image</h3>
           <div className={styles.lineCanvas}>
-						{data.datasets.length > 0 && <Line aria-label="Vulnerability counts by saved scan"
-							data={data}
-							options={options}
-							plugins={[crosshairLabel, changeCards]}
-						/>}
+						<LinePlot label="Vulnerability counts by saved scan" start={0} end={projection.labels.length-1}
+              series={datasets.filter(d => !hidden.has(d.name)).map(d => ({...d, color:d.borderColor}))}
+              ticks={width => {
+                const last = projection.labels.length-1;
+                const count = Math.min(last+1, Math.max(2,Math.min(5,Math.floor(width/110))));
+                return Array.from({length:count}, (_,i) => {
+                  const value = Math.round(i*last/(count-1));
+                  return {value, label:projection.labels[value]!.split(', ').reverse().join('\n')};
+                });
+              }}
+              changes={showChanges ? projection.changes : undefined} crosshair />
 					</div>
           <div className={styles.legend} role="group" aria-label="Plotted images">
-            {data.datasets.map(series => <button type="button" key={series.label}
+            {datasets.map(series => <button type="button" key={series.name}
               style={{ '--series-color': series.borderColor } as CSSProperties}
-              aria-pressed={!series.hidden} onClick={() => setHidden(previous => {
+              aria-pressed={!hidden.has(series.name)} onClick={() => setHidden(previous => {
                 const next = new Set(previous);
-                if (next.has(series.label)) next.delete(series.label);
-                else next.add(series.label);
+                if (next.has(series.name)) next.delete(series.name);
+                else next.add(series.name);
                 return next;
-              })}>{series.label}</button>)}
+              })}>{series.name}</button>)}
           </div>
 				</div>}
         {history && history.length >= 2 && <ScanComparison history={history}/>}

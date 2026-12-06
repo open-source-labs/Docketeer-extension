@@ -1,4 +1,3 @@
-jest.mock("react-chartjs-2", () => ({ Line: () => null }));
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import SystemResources from '../../../ui/src/components/Metrics/SystemResources';
 import LayerComparison from '../../../ui/src/components/Metrics/LayerComparison';

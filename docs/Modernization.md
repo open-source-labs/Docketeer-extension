@@ -43,6 +43,10 @@ The native-dialog revision removed Material UI and Emotion. Create container, Fi
 
 Retained packages kept their locked versions. The revision passed 366 tests across 35 suites and both TypeScript checks. Standalone Chrome scored 100 in all 36 Lighthouse accessibility checks. Separate axe checks found no WCAG A/AA violations in 32 open-dialog cases. The installed Docker Desktop fixture served scan history successfully. Interactive checks in its WebView remain pending.
 
+## SVG charts
+
+Image severity, resource history and saved scan comparisons now render with SVG. Removing Chart.js, its React wrapper and its data-label plugin reduced UI production lockfile entries from 25 to 21. Across all emitted JavaScript files, the sum of their individually compressed gzip-9 sizes fell from 207,109 to 141,633 bytes. Cold Images JavaScript measured 110,283 bytes against the 120,000-byte CI budget.
+
 ## Release blockers
 
 | Before public release | Evidence needed |

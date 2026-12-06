@@ -44,8 +44,8 @@ async function verify() {
     for (const width of [375, 1280]) {
       await page.setViewportSize({ width, height: 900 });
       await page.waitForFunction(({ label, expectedWidth }) => {
-        const canvas = [...document.querySelectorAll('canvas')].find(node => node.getAttribute('aria-label') === label);
-        const bounds = canvas?.getBoundingClientRect();
+        const chart = [...document.querySelectorAll('svg[role="img"]')].find(node => node.getAttribute('aria-label') === label);
+        const bounds = chart?.getBoundingClientRect();
         return bounds && bounds.width > 0 && bounds.left >= 0 && bounds.right <= expectedWidth + 1;
       }, { label: containerName + ' Container CPU in % of one CPU', expectedWidth: width });
       await cpuTable.waitFor();

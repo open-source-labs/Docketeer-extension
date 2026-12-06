@@ -89,4 +89,3 @@
 .layerCompare .historyTable { border: 0; border-radius: 0; overflow: visible; }
 .layerCompare .historyTable tbody th[scope=row] { font-weight: 400; color: light-dark(#435366, #c6d2df); }
 .historyTable tbody + tbody .readingGroup th { border-top: 1px solid var(--table-border); }
-.historyChart canvas { max-width: 100%; }

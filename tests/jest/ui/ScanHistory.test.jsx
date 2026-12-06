@@ -120,3 +120,15 @@ test('compares advisory identity across versions and excludes incomplete image p
   expect(result.changes.map(x => [x.change,x.finding['Vulnerability ID']])).toEqual([['Appeared','c'],['Cleared','b']]);
   expect(result.skipped.map(x=>x.image)).toEqual(['failed','gone','partial','unsupported']);
 });
+
+test('a missing scan breaks the plotted line and a measured zero remains a point', async () => {
+  desktopRequest(async () => ({ records: [history[0], {...history[1], comparable:false}, history[2]], next:null }));
+  render(<CompareModal onClose={() => {}} />);
+  const plot = await screen.findByRole('img', {name:'Vulnerability counts by saved scan'});
+  const trace = plot.querySelector('[data-series]');
+  expect(trace.querySelector('path[fill="none"]').getAttribute('d').match(/M/g)).toHaveLength(2);
+  expect(trace.querySelector('[data-tip="1"]')).toBeNull();
+  expect(trace.querySelector('[data-tip="2"]')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', {name:'web:v1'}));
+  expect(screen.getByRole('button', {name:'web:v1'}).getAttribute('aria-pressed')).toBe('false');
+});
