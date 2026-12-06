@@ -1,7 +1,6 @@
 import { act, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import VolumeHistory from '../../../ui/src/components/VolumeHistory/VolumeHistory';
 import Alert from '../../../ui/src/components/Alert/Alert';
-import { fetchAllContainersOnVolumes } from '../../../ui/src/reducers/volumeReducer';
 import { renderDocketeer, desktopRequest } from '../support/ui-fixture';
 
 const membershipsPath = '/api/docker/volume/memberships';
@@ -55,7 +54,7 @@ test('a late membership read cannot restore a volume after acknowledged removal'
   fireEvent.click(await screen.findByRole('button', { name: 'Remove volume' }));
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove volume' }));
   let refresh;
-  act(() => { refresh = store.dispatch(fetchAllContainersOnVolumes()); });
+  act(() => { refresh = store.actions.fetchAllContainersOnVolumes(); });
   expect(request).toHaveBeenCalledTimes(3);
   await act(async () => removal.resolve());
   await waitFor(() => expect(store.getState().volumes.inventory).toEqual([]));
@@ -99,7 +98,7 @@ test('a pending usage check blocks a volume removal after its prompt opened', as
   const { store } = renderDocketeer(<><VolumeHistory /><Alert /></>);
   fireEvent.click(await screen.findByRole('button', { name: 'Remove volume' }));
   let refresh;
-  act(() => { refresh = store.dispatch(fetchAllContainersOnVolumes()); });
+  act(() => { refresh = store.actions.fetchAllContainersOnVolumes(); });
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove volume' }));
   expect(await screen.findByText(/Volume usage changed or is unavailable/)).toBeTruthy();
   expect(request.mock.calls.map(([call]) => call.method)).toEqual(['GET', 'GET']);

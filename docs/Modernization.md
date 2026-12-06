@@ -63,6 +63,12 @@ New scans use FIRST’s scoring rules. A rescan can therefore show a different s
 
 The eight UI pages use ordinary hash links and the browser’s history. Opening Docketeer at its root takes the user to Images. The older system-cleanup link opens Containers. Both redirects replace the current history entry, so Back returns to the preceding page. Removing React Router reduced UI production lockfile entries from 21 to 17. The cold Images build went from 110,283 to 97,768 bytes with the CI gzip measurement, saving 12,515 bytes.
 
+## Shared UI state
+
+Docketeer uses Zustand 5.1.0 for shared UI state. React components subscribe to the state they need and call store actions directly. Each store owns its inventory requests and confirmation state. Regression tests cover stale responses, cancellation and duplicate confirmations.
+
+Replacing Redux Toolkit and React Redux reduced production UI lockfile entries from 17 to 8. Cold Images JavaScript fell from 97,768 to 88,506 bytes gzipped, a saving of 9,262 bytes.
+
 ## Release blockers
 
 | Before public release | Evidence needed |

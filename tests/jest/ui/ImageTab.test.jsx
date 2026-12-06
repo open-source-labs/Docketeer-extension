@@ -2,7 +2,6 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react';
 import Alert from '../../../ui/src/components/Alert/Alert';
 import Images from '../../../ui/src/components/Images/Images';
-import { fetchImages, receivedScan, deleteImage } from '../../../ui/src/reducers/imageReducer';
 import { renderDocketeer, desktopRequest } from '../support/ui-fixture';
 
 function mockInventory(request, rows) {
@@ -177,17 +176,17 @@ test.each([
   const { store } = showImage({ ...image, Containers: '1', scanId, provenance, Vulnerabilities: { Low: 1 } }, request);
   fireEvent.click(screen.getByRole('button', { name: 'Save scan' }));
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/docker/image/savescan' })));
-  await act(async () => { await store.dispatch(fetchImages()).unwrap(); });
+  await act(async () => { await store.actions.fetchImages(); });
   expect(store.getState().images.imagesList[0].Containers).toBe('0');
   expect(store.getState().images.imagesList[0].provenance).toEqual(provenance);
   if (change === 'removed image') {
-    act(() => { store.dispatch(deleteImage(image.ID)); });
+    act(() => { store.actions.deleteImage(image.ID); });
   } else if (change === 'completed rescan' || change === 'same cached scan') {
-    act(() => { store.dispatch(receivedScan({
+    act(() => { store.actions.receivedScan({
       id: image.ID, scanName: image.ScanName,
       result: { scanId: change === 'completed rescan' && scanId ? 'rev2' : scanId, everything: [],
         vulnerabilites: { Low: 1 }, timeStamp: 'fixture', saved: false },
-    })); });
+    }); });
   }
   await act(async () => write.resolve({ saved: true }));
   expect(store.getState().images.isSaved).toBe(expected);

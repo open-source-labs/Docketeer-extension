@@ -1,8 +1,6 @@
 import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
 import { CurrentPath, NavLink } from '../../navigation';
-import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
-import { createAlert } from '../../reducers/alertReducer';
-import { dismissConfirmation } from '../../reducers/confirmationReducer';
+import { useActions, useAppSelector } from '../../state/hooks';
 
 import SideBar from '../../components/SideBar/SideBar';
 import styles from './SharedLayout.module.css';
@@ -11,11 +9,6 @@ import logo48 from '../../../assets/docketeer-navbar-48.webp?no-inline';
 import logo80 from '../../../assets/docketeer-navbar-80.webp?no-inline';
 import logo128 from '../../../assets/docketeer-navbar-128.webp';
 import MenuIcon from '../../../assets/menu_icon_36dp.svg';
-import {
-  fetchRunningContainers,
-  fetchStoppedContainers,
-} from '../../reducers/containerReducer';
-import { fetchNetworkAndContainer } from '../../reducers/networkReducer';
 const motionKey = 'docketeer.animateStarfield';
 
 
@@ -37,7 +30,7 @@ function SharedLayout({ children }: React.PropsWithChildren): React.JSX.Element 
   const hoverTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(hoverTimeout.current), []);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const dispatch = useAppDispatch();
+  const actions = useActions();
   const route = React.useContext(CurrentPath).replace(/\/+$/, '').toLowerCase();
 
   const hasAlert = useAppSelector(state => Boolean(state.alerts.notice || state.confirmations.prompt));
@@ -56,21 +49,22 @@ function SharedLayout({ children }: React.PropsWithChildren): React.JSX.Element 
   };
 
   useEffect(() => {
-    const requests: { unwrap(): Promise<unknown>; abort(): void }[] = [];
+    const controller = new AbortController();
+    const requests: Promise<void>[] = [];
     if (route === '/containers' || route === '/logs') {
-      requests.push(dispatch(fetchRunningContainers()), dispatch(fetchStoppedContainers()));
+      requests.push(actions.fetchRunningContainers(controller.signal), actions.fetchStoppedContainers(controller.signal));
     }
-    if (route === '/network') requests.push(dispatch(fetchNetworkAndContainer()));
+    if (route === '/network') requests.push(actions.fetchNetworkAndContainer(controller.signal));
     let active = true;
-    Promise.all(requests.map(request => request.unwrap())).catch(() => {
-      if (active) dispatch(createAlert('Could not refresh Docker inventory.', 5, 'error'));
+    Promise.all(requests).catch(() => {
+      if (active) actions.createAlert('Could not refresh Docker inventory.', 5, 'error');
     });
     return () => {
-      dispatch(dismissConfirmation());
+      actions.dismissConfirmation();
       active = false;
-      for (const request of requests) request.abort();
+      controller.abort();
     };
-  }, [dispatch, route]);
+  }, [actions, route]);
 
   return (
     <div>

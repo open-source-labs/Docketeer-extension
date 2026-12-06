@@ -1,6 +1,4 @@
 import ReactDOM from 'react-dom/client';
-import { Provider } from 'react-redux';
-import store from './store';
 import App from './App';
 import BrowserAccess from './components/BrowserAccess';
 import { desktopService } from './models/ddClientRequest';
@@ -10,9 +8,5 @@ const mount = document.getElementById('root');
 if (!mount) throw new Error('Docketeer root element missing');
 const root = ReactDOM.createRoot(mount);
 
-const application = (
-  <Provider store={store}>
-    <App />
-  </Provider>
-);
+const application = <App />;
 root.render(desktopService()?.request ? application : <BrowserAccess>{application}</BrowserAccess>);

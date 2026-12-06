@@ -1,32 +1,37 @@
-const { removeVolume, default: volumes } = require('../../../ui/src/reducers/volumeReducer');
-const { deleteImage, default: images } = require('../../../ui/src/reducers/imageReducer');
+const { createDocketeerStore } = require('../../../ui/src/store');
 
 test.each(['first', 'middle', 'last'])('deleting image %s preserves order and identity', id => {
   const imagesList = ['first', 'middle', 'last'].map(ID => ({ ID }));
-  const state = { imagesList };
-  const next = images(state, deleteImage(id));
+  const store = createDocketeerStore({ images: { imagesList } });
+  store.actions.deleteImage(id);
+  const next = store.getState().images;
   const keep = imagesList.filter(image => image.ID !== id);
   expect(next.imagesList).toHaveLength(2);
   keep.forEach((image, index) => expect(next.imagesList[index]).toBe(image));
   expect(imagesList).toHaveLength(3);
-  expect(images(next, deleteImage(id))).toBe(next);
+  store.actions.deleteImage(id);
+  expect(store.getState().images).toBe(next);
 });
 
 test.each(['first', 'middle', 'last'])('deleting volume %s preserves other rows and their membership', name => {
   const inventory = ['first', 'middle', 'last'].map(Name => ({
     Name, Driver: 'local', containers: [{ Names: Name + '-worker' }],
   }));
-  const next = volumes({ inventory }, removeVolume(name));
+  const store = createDocketeerStore({ volumes: { inventory } });
+  store.actions.removeVolume(name);
+  const next = store.getState().volumes;
   const keep = inventory.filter(row => row.Name !== name);
   expect(next.inventory).toHaveLength(2);
   keep.forEach((row, index) => expect(next.inventory[index]).toBe(row));
   expect(inventory).toHaveLength(3);
-  expect(volumes(next, removeVolume(name))).toBe(next);
+  store.actions.removeVolume(name);
+  expect(store.getState().volumes).toBe(next);
 });
 
 test('removing unknown resources from empty state is a no-op', () => {
-  const emptyImages = images(undefined, { type: 'init' });
-  const emptyVolumes = volumes(undefined, { type: 'init' });
-  expect(images(emptyImages, deleteImage('missing'))).toBe(emptyImages);
-  expect(volumes(emptyVolumes, removeVolume('missing'))).toBe(emptyVolumes);
+  const store = createDocketeerStore();
+  const before = store.getState();
+  store.actions.deleteImage('missing');
+  store.actions.removeVolume('missing');
+  expect(store.getState()).toBe(before);
 });

@@ -3,9 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Overlay from '../Overlay';
 import { ImageService, imageScanTarget } from '../../models/docker/ImageService';
 import { ddClientRequest } from '../../models/ddClientRequest';
-import { useAppDispatch } from '../../reducers/hooks';
-import { createAlert } from '../../reducers/alertReducer';
-import { fetchRunningContainers, fetchStoppedContainers } from '../../reducers/containerReducer';
+import { useActions } from '../../state/hooks';
 import styles from './CreateContainer.module.css';
 
 export default function CreateContainer() {
@@ -17,7 +15,7 @@ export default function CreateContainer() {
 }
 
 function CreateForm({ close }: { close: () => void }) {
-  const dispatch = useAppDispatch();
+  const actions = useActions();
   const [images, setImages] = useState<string[]>([]);
   const [reference, select] = useState('');
   const [name, setName] = useState('');
@@ -47,8 +45,8 @@ function CreateForm({ close }: { close: () => void }) {
     try {
       await ddClientRequest('/api/docker/image/run', 'POST', { imageName: reference, containerName: name,
         detached: true, ...(host && { ports: { host: Number(host), container: Number(container) } }) });
-      dispatch(createAlert(`Started container ${name}.`, 5, 'success'));
-      await Promise.all([dispatch(fetchRunningContainers()), dispatch(fetchStoppedContainers())]);
+      actions.createAlert(`Started container ${name}.`, 5, 'success');
+      await Promise.allSettled([actions.fetchRunningContainers(), actions.fetchStoppedContainers()]);
       close();
     } catch (failure) {
       const detail = failure instanceof Error && failure.message !== 'internal server error' ? failure.message : '';

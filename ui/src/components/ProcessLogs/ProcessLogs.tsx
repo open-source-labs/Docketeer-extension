@@ -1,8 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo, KeyboardEvent } from 'react';
 import ProcessLogsSelector from '../ProcessLogsSelector/ProcessLogsSelector';
-import { useAppSelector, useAppDispatch } from '../../reducers/hooks';
-import { createAlert } from '../../reducers/alertReducer';
-import { setLogs, setSearchWord } from '../../reducers/logReducer';
+import { useAppSelector, useActions } from '../../state/hooks';
 import styles from './ProcessLogs.module.css';
 import globalStyles from '../global.module.css';
 import { ContainerService } from '../../models/docker/ContainerService';
@@ -20,7 +18,7 @@ const ProcessLogs = (): React.JSX.Element => {
     state => state.containers,
   );
   const { stdout, stderr } = useAppSelector(state => state.logs.containerLogs);
-  const dispatch = useAppDispatch();
+  const actions = useActions();
 
   const [btnIdList, setBtnIdList] = useState<Record<string, boolean>>({});
   const [startDate, setStartDate] = useState('');
@@ -56,7 +54,7 @@ const ProcessLogs = (): React.JSX.Element => {
     const selected = [...runningList, ...stoppedList].map(item => item.Names)
       .filter((name): name is string => Boolean(name && btnIdList[name] === true));
     if (!selected.length) {
-      dispatch(createAlert('Select a container to load logs.', 4, 'warning'));
+      actions.createAlert('Select a container to load logs.', 4, 'warning');
       return;
     }
     pending.current?.abort();
@@ -69,12 +67,12 @@ const ProcessLogs = (): React.JSX.Element => {
         stopDate || null,
         controller.signal);
       if (!controller.signal.aborted) {
-        dispatch(setLogs(logs));
+        actions.setLogs(logs);
         setSearch(null);
         setExcluded(new Set());
       }
     } catch {
-      if (!controller.signal.aborted) dispatch(createAlert('Could not load container logs.', 4, 'error'));
+      if (!controller.signal.aborted) actions.createAlert('Could not load container logs.', 4, 'error');
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
@@ -93,7 +91,7 @@ const ProcessLogs = (): React.JSX.Element => {
       setSearch(searchWord ? new RegExp(searchWord, 'i') : null);
       setExcluded(new Set());
     } catch {
-      dispatch(createAlert('Enter a valid log search expression.', 4, 'warning'));
+      actions.createAlert('Enter a valid log search expression.', 4, 'warning');
     }
   };
   const handleSelectAll = (include: boolean) => setExcluded(new Set(include ? [] : filteredDisplay.map(row => row.key)));
@@ -126,7 +124,7 @@ const ProcessLogs = (): React.JSX.Element => {
                 aria-label='Search log messages'
                 placeholder='Search log messages...'
                 onChange={e => {
-                  dispatch(setSearchWord(e.target.value));
+                  actions.setSearchWord(e.target.value);
                 }}
                 onKeyDown={toggleDisplay}
               />

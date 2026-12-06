@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { requestConfirmation } from '../../reducers/confirmationReducer';
-import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
+import { useActions, useAppSelector } from '../../state/hooks';
 import styles from './Containers.module.css';
 import type { ContainerMetricKey } from './containerMetrics';
 import ContainersCard from '../ContainersCard/ContainersCard';
@@ -9,7 +8,7 @@ import FilterButton from '../ContainersCard/FilterButton';
 import CreateContainer from './CreateContainer';
 
 export default function Containers() {
-  const dispatch = useAppDispatch();
+  const actions = useActions();
   const [hiddenMetrics, setHiddenMetrics] = useState<ContainerMetricKey[]>([]);
   const { runningList, stoppedList, runningStatus, stoppedStatus } = useAppSelector(state => state.containers);
 
@@ -43,7 +42,7 @@ export default function Containers() {
       </div>
       <div className={styles.heading}>
         <button type="button" className={styles.cleanup}
-          onClick={() => dispatch(requestConfirmation({ kind: 'prune', scope: 'system' }))}>
+          onClick={() => actions.requestConfirmation({ kind: 'prune', scope: 'system' })}>
           System cleanup…
         </button>
       </div>

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ImageType } from '../../../../types';
-import { receivedScan } from '../../reducers/imageReducer';
-import { useAppDispatch } from '../../reducers/hooks';
+import { useActions } from '../../state/hooks';
 import { imageScanTarget, ImageService } from '../../models/docker/ImageService';
 
 export type ScanStatus = 'Waiting' | 'Scanning' | 'Finished' | 'Failed';
@@ -64,14 +63,14 @@ export function ScanRequest({ image, force, onFailed }: {
   force: boolean;
   onFailed: (key: string, reason: string) => void;
 }) {
-  const dispatch = useAppDispatch();
+  const actions = useActions();
   const { ID, ScanName } = image;
   const key = scanKey(image);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     void ImageService.scan(imageScanTarget(ScanName, ID), new Date().toLocaleString(), force, signal, ID).then(result => {
-      if (!signal.aborted) dispatch(receivedScan({ id: ID, scanName: ScanName, result }));
+      if (!signal.aborted) actions.receivedScan({ id: ID, scanName: ScanName, result });
     }).catch((error: unknown) => {
       if (signal.aborted) return;
       const reason = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
@@ -79,6 +78,6 @@ export function ScanRequest({ image, force, onFailed }: {
       onFailed(key, reason);
     });
     return () => controller.abort();
-  }, [ID, ScanName, force, dispatch, onFailed, key]);
+  }, [ID, ScanName, force, actions, onFailed, key]);
   return null;
 }

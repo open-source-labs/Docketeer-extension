@@ -1,5 +1,4 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { removeContainer } from '../../../ui/src/reducers/containerReducer';
 import ProcessLogs from '../../../ui/src/components/ProcessLogs/ProcessLogs';
 import Alert from '../../../ui/src/components/Alert/Alert';
 import { renderDocketeer, desktopRequest } from '../support/ui-fixture';
@@ -32,7 +31,7 @@ test('exports selected current rows with quoted log text and neutralizes spreads
   await screen.findByText('=quoted "value", next');
   expect(screen.queryByText('second')).toBeNull();
   fireEvent.click(screen.getByLabelText('Export log entry 3'));
-  act(() => { store.dispatch(removeContainer('b')); });
+  act(() => { store.actions.removeContainer('b'); });
   expect(screen.queryByText('removed')).toBeNull();
   const create = jest.fn(() => 'blob:http://localhost/logs'), revoke = jest.fn();
   const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});

@@ -1,10 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
+import { useActions, useAppSelector } from '../../state/hooks';
 import globalStyles from '../global.module.css';
 import styles from './VolumeHistory.module.css';
-import { createAlert } from '../../reducers/alertReducer';
-import { fetchAllContainersOnVolumes } from '../../reducers/volumeReducer';
-import { requestConfirmation } from '../../reducers/confirmationReducer';
 import SingleVolume from './SingleVolume';
 /**
  * @module | VolumeHistory.js
@@ -19,16 +16,17 @@ const VolumeHistory = (): React.JSX.Element => {
   const loading = Boolean(inventoryRequest) || !inventoryStatus;
   const usageKnown = !loading && inventoryStatus === 'ready';
 
-  const dispatch = useAppDispatch();
+  const actions = useActions();
   const filterVolumeList = inventory.filter(volume => volume.Name.toLowerCase().includes(filter.toLowerCase()));
   useEffect(() => {
-    const request = dispatch(fetchAllContainersOnVolumes());
+    const controller = new AbortController();
+    const request = actions.fetchAllContainersOnVolumes(controller.signal);
     let active = true;
-    request.unwrap().catch(() => {
-      if (active) dispatch(createAlert('Could not load volume inventory.', 4, 'error'));
+    request.catch(() => {
+      if (active) actions.createAlert('Could not load volume inventory.', 4, 'error');
     });
-    return () => { active = false; request.abort(); };
-  }, [dispatch]);
+    return () => { active = false; controller.abort(); };
+  }, [actions]);
 
   const handleClick = () => setFilter(volumeName);
 
@@ -70,7 +68,7 @@ const VolumeHistory = (): React.JSX.Element => {
           {filterVolumeList.map(volume => (
             <SingleVolume key={volume.Name} volName={volume.Name} containers={volume.containers}
               usageKnown={usageKnown}
-              removeClick={name => dispatch(requestConfirmation({ kind: 'volume', action: 'remove', id: name, name }))} />
+              removeClick={name => actions.requestConfirmation({ kind: 'volume', action: 'remove', id: name, name })} />
           ))}
           {loading && <p role="status">Checking volume usage…</p>}
           {!loading && inventoryStatus === 'unavailable' && <p role="status">Volume usage unavailable.</p>}

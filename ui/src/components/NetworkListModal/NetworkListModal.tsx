@@ -2,9 +2,7 @@ import DialogCloseButton from '../DialogCloseButton';
 import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import Overlay from '../Overlay';
 import type { ContainerPS, NetworkAndContainer } from '../../../../types';
-import { useAppDispatch } from '../../reducers/hooks';
-import { createAlert } from '../../reducers/alertReducer';
-import { fetchRunningContainers } from '../../reducers/containerReducer';
+import { useActions } from '../../state/hooks';
 import { NetworkService } from '../../models/docker/NetworkService';
 import ConnectOrDisconnect from '../ConnectOrDisconnect/ConnectOrDisconnect';
 import styles from './NetworkListModal.module.css';
@@ -19,7 +17,7 @@ interface NetworkListModalProps {
 type Membership = { status: 'loading' | 'unavailable' } | { status: 'ready'; networks: NetworkAndContainer[] };
 
 const NetworkListModal = ({ container, isOpen, closeNetworkList }: NetworkListModalProps): JSX.Element | null => {
-  const dispatch = useAppDispatch();
+  const actions = useActions();
   const [membership, setMembership] = useState<Membership>({ status: 'loading' });
   const [changing, setChanging] = useState(false);
   const [changeError, setChangeError] = useState('');
@@ -72,14 +70,14 @@ const NetworkListModal = ({ container, isOpen, closeNetworkList }: NetworkListMo
           setChangeError(message);
           await refreshMembership();
         } else {
-          dispatch(createAlert(message, 4, 'error'));
+          actions.createAlert(message, 4, 'error');
         }
         return;
       }
       await Promise.all([
         read.current && refreshMembership(),
-        dispatch(fetchRunningContainers()).unwrap().catch(() => {
-          dispatch(createAlert('The network change succeeded, but the container list could not be refreshed.', 4, 'warning'));
+        actions.fetchRunningContainers().catch(() => {
+          actions.createAlert('The network change succeeded, but the container list could not be refreshed.', 4, 'warning');
         }),
       ]);
     } finally {

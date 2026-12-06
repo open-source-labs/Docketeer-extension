@@ -1,22 +1,13 @@
 import { addCounts, emptyCounts } from '../../models/scans/severityCounts';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { useAppSelector, useAppDispatch } from '../../reducers/hooks';
-import { requestConfirmation } from '../../reducers/confirmationReducer';
+import { useAppSelector, useActions, useAppStore } from '../../state/hooks';
 import styles from './Images.module.css';
 import { ImageType } from '../../../../types';
-import { useStore } from 'react-redux';
-import type { RootState } from '../../store';
-import {
-	fetchImages,
-	markSaved,
-	resetImageProperties,
-	sameScanBatch,
-} from '../../reducers/imageReducer';
+import { sameScanBatch } from '../../state/image';
 import { imageScanTarget, ImageService } from '../../models/docker/ImageService';
 import { ScanRequest, scanKey, useScanQueue } from './useScanQueue';
 import ImageCard from '../ImageCard/ImageCard';
 import ImagesSummary from '../ImagesSummary/ImagesSummary';
-import { createAlert } from '../../reducers/alertReducer';
 import InfoIcon from '../InfoIcon';
 
 /**
@@ -59,10 +50,10 @@ const Images = (): React.JSX.Element => {
   const [saving, setSaving] = useState(false);
   const cards = useRef<HTMLDivElement>(null);
   const save = useRef<AbortController | null>(null);
-  const store = useStore<RootState>();
+  const store = useAppStore();
 	const [compareModal, setCompareModal] = useState(false);
 
-	const dispatch = useAppDispatch();
+	const actions = useActions();
 
   // Tracks which images have been fetched from Docker. 
 	const imagesList: ImageType[] = useAppSelector(
@@ -88,14 +79,15 @@ const Images = (): React.JSX.Element => {
   const visibleCards = imagesList.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
   useEffect(() => {
-    const request = dispatch(fetchImages());
-    return () => request.abort();
-  }, [dispatch]);
+    const controller = new AbortController();
+    actions.fetchImages(controller.signal).catch(() => {});
+    return () => controller.abort();
+  }, [actions]);
   useEffect(() => () => save.current?.abort(), []);
 
   const confirmRemoval = useCallback(({ ID, Repository, Tag }: ImageType) => {
-    dispatch(requestConfirmation({ kind: 'image', action: 'remove', id: ID, repository: Repository, tag: Tag }));
-  }, [dispatch]);
+    actions.requestConfirmation({ kind: 'image', action: 'remove', id: ID, repository: Repository, tag: Tag });
+  }, [actions]);
   const retryImage = useCallback((key: string) => retry([key]), [retry]);
 
   function startBatch(force = false) {
@@ -105,7 +97,7 @@ const Images = (): React.JSX.Element => {
       if (card.dataset.scanKey && rect.bottom > 0 && rect.top < window.innerHeight) priority.push(card.dataset.scanKey);
     }
     if (force) {
-      dispatch(resetImageProperties());
+      actions.resetImageProperties();
       setGeneration(value => value + 1);
     }
     queue.start(imagesList, priority, force);
@@ -120,11 +112,11 @@ const Images = (): React.JSX.Element => {
       const result = await ImageService.saveScan(imagesList, time, controller.signal, image => queue.failures.get(scanKey(image)));
       if (result?.saved !== true) throw new Error();
       if (!controller.signal.aborted) {
-        if (sameScanBatch(imagesList, store.getState().images.imagesList)) dispatch(markSaved());
-        dispatch(createAlert(progress.Failed ? 'Partial scan saved.' : 'Scan saved.', 3, 'success'));
+        if (sameScanBatch(imagesList, store.getState().images.imagesList)) actions.markSaved();
+        actions.createAlert(progress.Failed ? 'Partial scan saved.' : 'Scan saved.', 3, 'success');
       }
     } catch {
-      if (!controller.signal.aborted) dispatch(createAlert('Could not confirm that the scan was saved. Check scan history before retrying.', 5, 'error'));
+      if (!controller.signal.aborted) actions.createAlert('Could not confirm that the scan was saved. Check scan history before retrying.', 5, 'error');
     } finally {
       save.current = null;
       if (!controller.signal.aborted) setSaving(false);

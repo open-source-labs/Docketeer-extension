@@ -1,16 +1,11 @@
 import ContainersPage from '../../../ui/src/components/Containers/Containers';
 import { StrictMode } from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { findNonSerializableValue } from '@reduxjs/toolkit';
 import Alert from '../../../ui/src/components/Alert/Alert';
 import Containers from '../../../ui/src/components/Containers/Containers';
 import Images from '../../../ui/src/components/Images/Images';
 import { CurrentPath, useHashPath } from '../../../ui/src/navigation';
 import SharedLayout from '../../../ui/src/components/SharedLayout/SharedLayout';
-import { createAlert } from '../../../ui/src/reducers/alertReducer';
-import { fetchStoppedContainers } from '../../../ui/src/reducers/containerReducer';
-import { fetchNetworkAndContainer } from '../../../ui/src/reducers/networkReducer';
-import { requestConfirmation } from '../../../ui/src/reducers/confirmationReducer';
 import { renderDocketeer, desktopRequest } from '../support/ui-fixture';
 
 const worker = { ID: 'abc', Names: 'worker', Image: 'worker:latest' };
@@ -19,7 +14,7 @@ const image = { ID: 'def', Repository: 'demo/worker', Tag: 'v2', ScanName: 'demo
 
 beforeEach(() => { window.scrollTo = jest.fn(); });
 
-test('prompt and action survive JSON round trips, and background notices do not consume the decision', () => {
+test('prompt data survives JSON round trips, and background notices do not consume the decision', () => {
   const request = desktopRequest();
   const { store } = renderDocketeer(<StrictMode><Containers /><Alert /></StrictMode>, { containers });
   const trigger = screen.getByRole('button', { name: 'Remove' });
@@ -28,11 +23,9 @@ test('prompt and action survive JSON round trips, and background notices do not 
   const dialog = screen.getByRole('dialog', { name: /remove worker/ });
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
   const decision = store.getState().confirmations.prompt;
-  const action = requestConfirmation(decision.target);
-  expect(findNonSerializableValue(store.getState())).toBe(false);
-  expect(JSON.parse(JSON.stringify(action))).toEqual(action);
+  expect(JSON.parse(JSON.stringify(store.getState()))).toEqual(store.getState());
   expect(JSON.parse(JSON.stringify(decision))).toEqual(decision);
-  act(() => { store.dispatch(createAlert('A background read finished.', 5, 'info')); });
+  act(() => { store.actions.createAlert('A background read finished.', 5, 'info'); });
   expect(screen.getByRole('dialog')).toBe(dialog);
   fireEvent(dialog, new Event('cancel', { cancelable: true }));
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -52,7 +45,7 @@ test('confirmed removal is single-use through refresh and a late inventory canno
   });
   const { store } = renderDocketeer(<><Containers /><Alert /></>, { containers });
   let previous;
-  act(() => { previous = store.dispatch(fetchStoppedContainers()); });
+  act(() => { previous = store.actions.fetchStoppedContainers(); });
   await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
   const trigger = screen.getByRole('button', { name: 'Remove' });
   fireEvent.click(trigger);
@@ -104,7 +97,7 @@ test.each(['Clean up system', 'Close'])('Containers confirms system cleanup (%s)
   expect((await screen.findByRole('dialog')).textContent).toMatch(/dangling images and unused build cache.*preserves volumes/);
   const cancel = screen.getByRole('button', { name: 'Close' });
   expect(document.activeElement).toBe(cancel);
-  expect(findNonSerializableValue(store.getState())).toBe(false);
+  expect(JSON.parse(JSON.stringify(store.getState()))).toEqual(store.getState());
   expect(request).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: choice }));
   if (choice === 'Close') expect(request).not.toHaveBeenCalled();
@@ -171,8 +164,8 @@ test('an acknowledged network prune supersedes an in-flight read even before any
   const { store } = renderDocketeer(<Alert />);
   let first;
   act(() => {
-    first = store.dispatch(fetchNetworkAndContainer());
-    store.dispatch(requestConfirmation({ kind: 'prune', scope: 'networks' }));
+    first = store.actions.fetchNetworkAndContainer();
+    store.actions.requestConfirmation({ kind: 'prune', scope: 'networks' });
   });
   await waitFor(() => expect(readCount).toBe(1));
   fireEvent.click(screen.getByRole('button', { name: 'Prune unused networks' }));
@@ -205,7 +198,7 @@ test('system prune preserves surviving scans and awaits volume memberships even 
     volumes: { inventory: [{ Name: 'persisted', containers: [worker] }] },
     images: { imagesList: [scanned, gone], isSaved: true, loaded: true, timeStamp: 'saved' },
   });
-  act(() => { store.dispatch(requestConfirmation({ kind: 'prune', scope: 'system' })); });
+  act(() => { store.actions.requestConfirmation({ kind: 'prune', scope: 'system' }); });
   fireEvent.click(screen.getByRole('button', { name: 'Clean up system' }));
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/docker/volume/memberships' })));
   expect(screen.getByRole('status').textContent).toMatch(/in progress/);
@@ -227,7 +220,7 @@ test('system prune refreshes Docker metadata for surviving tags and preserves th
   const { store } = renderDocketeer(<Alert />, {
     images: { imagesList: tags, loaded: true, isSaved: true, savedBatch: 'saved', timeStamp: 'saved' },
   });
-  act(() => { store.dispatch(requestConfirmation({ kind: 'prune', scope: 'system' })); });
+  act(() => { store.actions.requestConfirmation({ kind: 'prune', scope: 'system' }); });
   fireEvent.click(screen.getByRole('button', { name: 'Clean up system' }));
   await waitFor(() => expect(screen.getByRole('status').textContent).toMatch(/Completed/));
   expect(store.getState().images).toMatchObject({ isSaved: true, savedBatch: 'saved' });
@@ -264,7 +257,7 @@ test('Containers creates the configured image only after submission', async () =
 test('an existing toast stays dismissible inside a modal without closing the dialog', async () => {
   desktopRequest(async () => []);
   const { store } = renderDocketeer(<><Containers /><Alert /></>, { containers });
-  act(() => { store.dispatch(createAlert('Fixture notice', 30, 'info')); });
+  act(() => { store.actions.createAlert('Fixture notice', 30, 'info'); });
   expect(screen.getByRole('status').textContent).toBe('Fixture notice');
   fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
   const dialog = screen.getByRole('dialog');

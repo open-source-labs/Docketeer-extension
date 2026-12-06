@@ -1,10 +1,9 @@
 import type { NetworkAndContainer } from '../../../../types';
-import { requestConfirmation } from '../../reducers/confirmationReducer';
-import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
+import { useActions, useAppSelector } from '../../state/hooks';
 import styles from './Network.module.css';
 
 const Network = () => {
-  const dispatch = useAppDispatch();
+  const actions = useActions();
   const { networkContainerList } = useAppSelector(state => state.networks);
   const occupied = networkContainerList.filter(row => row.containers.length > 0);
   const empty = networkContainerList.filter(row => !row.containers.length);
@@ -32,7 +31,7 @@ const Network = () => {
     <main className={styles.wrapper}>
       <header className={styles.header}>
         <h1>Networks</h1>
-        <button type="button" className={styles.prune} onClick={() => dispatch(requestConfirmation({ kind: 'prune', scope: 'networks' }))}>
+        <button type="button" className={styles.prune} onClick={() => actions.requestConfirmation({ kind: 'prune', scope: 'networks' })}>
           Prune unused networks…
         </button>
       </header>

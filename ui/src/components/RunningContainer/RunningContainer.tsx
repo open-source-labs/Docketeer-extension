@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { useAppDispatch } from '../../reducers/hooks';
-import { requestConfirmation } from '../../reducers/confirmationReducer';
+import { useActions } from '../../state/hooks';
 import type { ContainerPS } from '../../../../types';
 import styles from './RunningContainer.module.css';
 import { containerMetrics, type ContainerMetricKey, type ContainerStats } from '../Containers/containerMetrics';
@@ -14,11 +13,11 @@ interface CardProps {
 }
 
 export default function RunningContainer({ container, metrics, status, hiddenMetrics }: CardProps) {
-  const dispatch = useAppDispatch();
+  const actions = useActions();
   const [isOpen, setIsOpen] = useState(false);
   const memberships = Array.isArray(container.Networks) ? container.Networks.join(', ') : container.Networks?.split(',').join(', ');
   const confirm = (action: 'stop' | 'run' | 'remove') =>
-    dispatch(requestConfirmation({ kind: 'container', action, id: container.ID, name: container.Names }));
+    actions.requestConfirmation({ kind: 'container', action, id: container.ID, name: container.Names });
 
   return (
 		<div

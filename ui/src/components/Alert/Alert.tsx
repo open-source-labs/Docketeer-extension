@@ -2,9 +2,8 @@ import DialogCloseButton from '../DialogCloseButton';
 import { useEffect, useId, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import Overlay from '../Overlay';
-import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
-import { dismissNotice } from '../../reducers/alertReducer';
-import { answerConfirmation, confirmationMessage } from '../../reducers/confirmationReducer';
+import { useActions, useAppSelector } from '../../state/hooks';
+import { confirmationMessage } from '../../state/confirmation';
 import styles from './Alert.module.css';
 
 const infoPath = 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z';
@@ -37,28 +36,28 @@ function NoticePortal({ children }: { children: ReactNode }) {
 }
 
 export default function Alert() {
-  const dispatch = useAppDispatch();
+  const actions = useActions();
   const notice = useAppSelector(state => state.alerts.notice);
   const prompt = useAppSelector(state => state.confirmations.prompt);
   const label = useId();
 
   useEffect(() => {
     if (!notice || notice.expiresAt === null) return;
-    const timer = setTimeout(() => dispatch(dismissNotice(notice.id)), Math.max(0, notice.expiresAt - Date.now()));
+    const timer = setTimeout(() => actions.dismissNotice(notice.id), Math.max(0, notice.expiresAt - Date.now()));
     return () => clearTimeout(timer);
-  }, [dispatch, notice]);
+  }, [actions, notice]);
 
   if (!prompt) return notice && (
     <NoticePortal><div className={styles.notice} data-kind={notice.type}>
       <Icon path={paths[notice.type]} />
       <p role={notice.type === 'error' ? 'alert' : 'status'}>{notice.text}</p>
       <button type="button" className={styles.dismiss} aria-label="Dismiss notification"
-        onClick={() => dispatch(dismissNotice(notice.id))}>×</button>
+        onClick={() => actions.dismissNotice(notice.id)}>×</button>
     </div></NoticePortal>
   );
 
-  const respond = (answer: Parameters<typeof answerConfirmation>[1]) =>
-    dispatch(answerConfirmation(prompt.id, answer));
+  const respond = (answer: Parameters<typeof actions.answerConfirmation>[1]) =>
+    actions.answerConfirmation(prompt.id, answer);
   const { target } = prompt;
   const actionStyle = target.kind === 'prune' || target.action === 'remove' ? styles.destructive : styles.primary;
 
