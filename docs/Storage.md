@@ -19,6 +19,14 @@ The scan comparison page reads compact summaries from a bounded index range. New
    The utility opens the source through SQLite so committed WAL data is included. It checks the file identity and schema version, performs an integrity check on the copy and publishes only to a new destination basename with no existing companion files. Keep the two completed backups together and private. Preserve the originals if either copy fails.
 3. Restore both copies into a **new, empty** volume prepared with the same UID and private directory mode. Use the same two commands with the backup directory as source and the fresh directory as destination. Start a separate matching modern installation, reopen a known snapshot and scan, and verify monitored series and time ranges. Keep the original stopped volume until this check succeeds.
 
-Docker Desktop owns extension removal and can remove project-managed volumes during uninstall. Keep an independent verified backup before removal. Existing MongoDB, PostgreSQL, Grafana and Prometheus installations belong to the old generation. The modern service takes no ownership of them. For historical operating procedures, consult the documentation from the version you are upgrading.
+## Moving from Docketeer 20.0.0
 
-A native AMD64 Linux Compose rehearsal preserved a modern snapshot through image replacement and restart. Explicit removal of the fixture volume produced a fresh store on reinstall. Installed Docker Desktop update and removal behavior still requires separate qualification.
+Docketeer 21 starts a fresh SQLite store. Legacy MongoDB scan reports, PostgreSQL snapshots, Prometheus history and Grafana data stay in their original formats and are not imported.
+
+Before replacing 20.0.0, pause writes and save the old image reference, deployment configuration and verified backups outside the extension project. Use `mongodump` for the Docketeer database on the configured MongoDB instance and `pg_dump` for the Docketeer PostgreSQL database. Back up Prometheus and Grafana separately if you need their data. Restore the backups to an isolated 20.0.0 installation and open a known scan and snapshot before proceeding.
+
+For rollback, back up the 21 SQLite volume first. Reinstall the original release and restore the legacy backups into its corresponding services. Use the new SQLite backup if you later return to 21. Docker Desktop removal can delete extension-managed volumes, so keep both generations' backups outside the project.
+
+A local Docker Desktop 4.100.1 rehearsal used an isolated extension identity, the published 20.0.0 backend, and an AMD64 21.0.0 production build. In this setup, 21 opened with empty history, a new saved scan survived a guest restart, and reinstalling 20 and restoring its independent database backups reproduced both legacy scans and both snapshots. The rehearsal used synthetic data. Upgrade through the Marketplace and restart of the full Docker Desktop application remain separate checks.
+
+A native AMD64 Linux Compose rehearsal preserved a modern snapshot through image replacement and restart. Explicit removal of the fixture volume produced a fresh store on reinstall.
