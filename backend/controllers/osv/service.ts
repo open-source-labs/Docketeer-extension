@@ -87,10 +87,15 @@ function cacheAdvisory(key: string, detail: Advisory) {
   advisoryBytes += bytes;
 }
 
-// Date.parse truncates fractional seconds after milliseconds. Preserve the
-// rest of the revision when determining which endpoint has the newer document.
-function fractionAfterMilliseconds(value: string) {
-  return /\d{2}:\d{2}:\d{2}\.\d{3}(\d+)/.exec(value)?.[1]?.replace(/0+$/, '') ?? '';
+function compareAdvisoryRevision(detail: string, match: string) {
+  const milliseconds = Date.parse(detail) - Date.parse(match);
+  if (milliseconds !== 0) return milliseconds;
+  // OSV's batch response can truncate fractional seconds that its detail
+  // response retains. Compare at the batch precision, beyond Date.parse's ms.
+  const fraction = /\d{2}:\d{2}:\d{2}\.\d{3}(\d+)/;
+  const expected = fraction.exec(match)?.[1] ?? '';
+  const actual = (fraction.exec(detail)?.[1] ?? '').slice(0, expected.length).padEnd(expected.length, '0');
+  return actual === expected ? 0 : actual > expected ? 1 : -1;
 }
 
 async function readAdvisory(id: string, modified: string, signal: AbortSignal) {
@@ -98,10 +103,9 @@ async function readAdvisory(id: string, modified: string, signal: AbortSignal) {
   if (!isRecord(doc) || doc.id !== id || typeof doc.modified !== 'string' || !Number.isFinite(Date.parse(doc.modified)) ||
       doc.withdrawn || !Array.isArray(doc.affected) || !doc.affected.length ||
       (doc.aliases !== undefined && (!Array.isArray(doc.aliases) || !doc.aliases.every(v => typeof v === 'string' && advisoryId.test(v))))) throw invalid();
-  const difference = Date.parse(doc.modified) - Date.parse(modified);
-  const docFraction = fractionAfterMilliseconds(doc.modified), matchFraction = fractionAfterMilliseconds(modified);
-  if (difference > 0 || (difference === 0 && docFraction > matchFraction)) throw invalid();
-  if (difference < 0 || docFraction < matchFraction) {
+  const difference = compareAdvisoryRevision(doc.modified, modified);
+  if (difference > 0) throw invalid();
+  if (difference < 0) {
     // The batch confirms the match, but its detail endpoint has not caught up.
     const detail: Advisory = { Severity: 'Unknown', 'Rating source': 'Awaiting current OSV advisory details',
       'Reported severity vectors': '', Aliases: '', Modified: modified, Description: '' };
@@ -113,7 +117,7 @@ async function readAdvisory(id: string, modified: string, signal: AbortSignal) {
   const detail: Advisory = { ...rating, 'Reported severity vectors': vectors.map(v => v.type + ' ' + v.score).join(', '),
     Aliases: (doc.aliases as string[] | undefined)?.join(', ') ?? '', Modified: doc.modified,
     Description: typeof doc.summary === 'string' ? doc.summary.slice(0, 1024) : '' };
-  return { detail, exact: doc.modified === modified };
+  return { detail, exact: true };
 }
 
 function advisory(id: string, modified: string, signal: AbortSignal): Promise<Advisory> {

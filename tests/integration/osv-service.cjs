@@ -83,6 +83,24 @@ const response=(value,status=200,headers={})=>new Response(JSON.stringify(value)
   assert.equal(lagged.everything[0].Modified,revision);
   assert.equal(lagged.everything[0].Aliases,'');
   assert.equal(lagged.everything[0].Description,'');
+  const truncatedId = 'TEST-PRECISION';
+  const truncated = '2026-01-02T00:00:00.123321Z';
+  const fullPrecision = '2026-01-02T00:00:00.123321875Z';
+  let precisionBatches = 0, precisionDetails = 0;
+  global.fetch = async url => {
+    if (url.endsWith('/querybatch')) {
+      precisionBatches++;
+      return response({ results: [{ vulns: [{ id: truncatedId, modified: truncated }] }] });
+    }
+    precisionDetails++;
+    return response({ ...current, id: truncatedId, modified: fullPrecision, summary: 'Validated advisory' });
+  };
+  const precise = await queryInventory([valid], signal);
+  assert.equal(precise.everything[0].Modified, fullPrecision);
+  assert.equal(precise.everything[0].Description, 'Validated advisory');
+  assert.deepEqual(await queryInventory([valid], signal), precise);
+  assert.equal(precisionBatches, 2);
+  assert.equal(precisionDetails, 1);
   const held=Promise.withResolvers(), matching=Promise.withResolvers();
   let details=0, detailSignal;
   batches=0;
