@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { RequestHandler } from 'express';
+import type { Handler } from '../../http';
 import { isScanData, severityLevels, type ScanObject } from '../../contracts/scan';
 import { isOsvProvenance } from '../../contracts/osv';
 import { isHistoryPage, scanTime } from '../../commandInput';
@@ -22,7 +22,7 @@ function isScanImage(image: unknown): image is Record<string, unknown> & { scanI
   return severityLevels.every(level => (data.vulnerabilites[level] ?? 0) === (counts[level] ?? 0));
 }
 
-export const saveScan: RequestHandler = async (req, res) => {
+export const saveScan: Handler = async (req, res) => {
   const body: unknown = req.body;
   if (!isRecord(body) || Object.keys(body).some(key => !['timeStamp', 'imagesList', 'failedImages'].includes(key)) ||
       !scanTime(body.timeStamp) || !Array.isArray(body.imagesList) ||
@@ -48,7 +48,7 @@ export const saveScan: RequestHandler = async (req, res) => {
   res.json({ id, saved: true });
 };
 
-export function osvHistory(summary: boolean): RequestHandler {
+export function osvHistory(summary: boolean): Handler {
   return async (req,res) => {
     const query=req.query;
     if (!isHistoryPage(query)) {
@@ -58,10 +58,10 @@ export function osvHistory(summary: boolean): RequestHandler {
     catch {res.status(503).json({error:'Online scan history unavailable'});}
   };
 }
-export const osvHistoryEntry:RequestHandler=async(req,res)=>{
+export const osvHistoryEntry:Handler=async(req,res)=>{
   try {
-    const body=await nativeRecord('vulnerability.osv.v1',String(req.params.id));
+    const body=await nativeRecord('vulnerability.osv.v1',String(req.params.id!));
     if (body===undefined) {res.status(404).json({error:'Online scan record unavailable'});return;}
-    res.type('json').send(body);
+    res.sendJson(body);
   } catch {res.status(503).json({error:'Online scan record unavailable'});}
 };

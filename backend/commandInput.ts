@@ -1,16 +1,16 @@
-import type { RequestHandler } from 'express';
+import { mediaType, type Guard } from './http';
 import { isIPv6 } from 'node:net';
 
 type Check = (value: unknown) => boolean;
 type Fields = Record<string, Check>;
 type Inputs = { body?: Fields; params?: Fields; query?: Fields };
 
-export function commandInput(schema: Inputs = {}, message = 'Invalid command input'): RequestHandler {
-  return (req, res, next) => {
-    const hasBody = req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0;
-    if (hasBody && !req.is(['application/json', 'application/x-www-form-urlencoded'])) {
+export function commandInput(schema: Inputs = {}, message = 'Invalid command input'): Guard {
+  return (req, res) => {
+    const hasBody = req.raw.headers['transfer-encoding'] || Number(req.raw.headers['content-length']) > 0;
+    if (hasBody && !['application/json', 'application/x-www-form-urlencoded'].includes(mediaType(req.raw) ?? '')) {
       res.status(415).json({ error: 'Unsupported command content type' });
-      return;
+      return false;
     }
     for (const location of ['body', 'params', 'query'] as const) {
       const fields: Fields = schema[location] ?? {};
@@ -19,10 +19,10 @@ export function commandInput(schema: Inputs = {}, message = 'Invalid command inp
           Object.keys(values).some(key => !Object.prototype.hasOwnProperty.call(fields, key)) ||
           Object.entries(fields).some(([key, check]) => !check(values[key]))) {
         res.status(400).json({ error: message });
-        return;
+        return false;
       }
     }
-    next();
+    return true;
   };
 }
 

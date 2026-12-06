@@ -120,3 +120,44 @@ test('the unused volume POST returns the existing API 404', async () => {
   expect(engineRequest).not.toHaveBeenCalled();
   expect(prune).not.toHaveBeenCalled();
 });
+
+test('inventory HEAD and conditional GET use the same validator as GET', async () => {
+  const path = '/api/docker/container/running';
+  engineRequest.mockResolvedValue(json([]));
+  const read = await browser('GET', path, undefined, authorized);
+  const head = await browser('HEAD', path, undefined, authorized);
+  expect(head.text).toBe('');
+  expect(head.headers['content-length']).toBe(String(Buffer.byteLength(read.text)));
+  expect(head.headers.etag).toBe(read.headers.etag);
+  const cached = await browser('GET', path, undefined, { ...authorized, 'If-None-Match': read.headers.etag });
+  expect(cached).toMatchObject({ status: 304, text: '' });
+  expect(cached.headers.etag).toBe(head.headers.etag);
+});
+
+test('OPTIONS describes the matching Docker routes without running a command', async () => {
+  for (const [path, methods] of [['container/running', 'DELETE, GET, HEAD'], ['container/stats', 'POST']]) {
+    const result = await browser('OPTIONS', '/api/docker/' + path, undefined, authorized);
+    expect(result).toMatchObject({ status: 200, text: methods, headers: { allow: methods } });
+  }
+  expect(engineRequest).not.toHaveBeenCalled();
+});
+
+test('the command limit applies to decompressed bytes and reports 413 to the writer', async () => {
+  const { gzipSync } = require('node:zlib');
+  const path = '/api/docker/container/start';
+  const payload = gzipSync(Buffer.alloc(128 * 1024, 32));
+  const reply = await browser('POST', path, payload, { ...authorized, 'Content-Encoding': 'gzip' });
+  expect(reply).toMatchObject({ status: 413, text: '{"error":"Request too large"}' });
+  expect(engineRequest).not.toHaveBeenCalled();
+});
+
+test('scan JSON has a separate byte limit and rejects corrupt compressed data', async () => {
+  const { gzipSync } = require('node:zlib');
+  const path = '/api/docker/image/savescan';
+  const headers = { ...authorized, 'Content-Encoding': 'gzip' };
+  const report = gzipSync(Buffer.from(' '.repeat(70 * 1024) + '{}'));
+  const reply = await browser('POST', path, report, headers);
+  expect(reply).toMatchObject({ status: 400, text: '{"error":"Invalid scan record"}' });
+  const invalid = await browser('POST', path, Buffer.from('invalid gzip'), headers);
+  expect(invalid).toMatchObject({ status: 400, text: '{"error":"Invalid request"}' });
+});

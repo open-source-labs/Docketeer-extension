@@ -26,11 +26,17 @@ http.createServer((req,res)=>{
 """
 
 BROWSER_SERVER = """
-const fs = require('fs'), express = require('express');
-const token = require('crypto').randomBytes(32).toString('hex');
-const server = express();
-server.use(express.static('/ui'));
-server.use(require('./dist/app').createApp(true,token));
+const fs = require('node:fs'), http = require('node:http'), path = require('node:path');
+const token = require('node:crypto').randomBytes(32).toString('hex');
+const api = require('./dist/app').createApiHandler(true, token);
+const types = {'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png'};
+const assets = new Set(['/index.html', ...fs.readdirSync('/ui/assets').map(file => '/assets/' + file)]);
+const server = http.createServer({ServerResponse: require('./dist/http').Response}, (req,res) => {
+  const file = req.url === '/' ? '/index.html' : req.url;
+  if (req.method !== 'GET' || !assets.has(file)) return api(req,res);
+  res.setHeader('Content-Type',types[path.extname(file)] || 'application/octet-stream');
+  fs.createReadStream('/ui'+file).on('error', () => res.destroy()).pipe(res);
+});
 server.listen(4000,'0.0.0.0',()=>fs.writeFileSync('/tmp/key',token,{mode:0o600}));
 """
 

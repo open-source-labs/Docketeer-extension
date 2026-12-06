@@ -1,6 +1,6 @@
 import type { ContainerIdentity } from '../../contracts/writableLayer';
 import type { CommandLifetime } from '../operation';
-import type { RequestHandler, Response } from 'express';
+import type { Handler, Response } from '../../http';
 import { isNetworkMember } from '../../contracts/dockerInventory';
 import { isRecord } from '../../contracts/record';
 import { engineJson, engineSession, engineRequest, inspect } from './engine';
@@ -86,8 +86,8 @@ export async function listNetworks(res: Response) {
   return bounded(objects(data).filter(row => !omitted(row)).map(networkSummary));
 }
 
-export function inspectResource(kind: 'container' | 'image'): RequestHandler<{ id: string }> {
-  return async (req, res) => { res.json(await inspect(res, kind, req.params.id)); };
+export function inspectResource(kind: 'container' | 'image'): Handler {
+  return async (req, res) => { res.json(await inspect(res, kind, req.params.id!)); };
 }
 
 function parseMembers(members: unknown): NetworkContainerType[] {

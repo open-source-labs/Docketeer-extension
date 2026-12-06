@@ -96,7 +96,7 @@ test('running inventory preserves daemon container identities', async () => {
   expect(engineRequest.mock.calls).toEqual([[expect.anything(), 'GET', '/containers/json?size=1', [200], undefined, 56]]);
 });
 
-test('a failed volume removal reaches the Express error handler', async () => {
+test('a failed volume removal reaches the HTTP error handler', async () => {
   engineRequest.mockRejectedValueOnce(new Error('volume in use'));
   const result = await request('DELETE', '/api/docker/volume/busy');
   expect(result.status).toBe(500);

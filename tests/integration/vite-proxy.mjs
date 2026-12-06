@@ -1,26 +1,26 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { request } from 'node:http';
+import { createServer as httpServer, request } from 'node:http';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { createBrowserCredential } from '../../backend/dist/browserCredential.js';
+import { Response } from '../../backend/dist/http.js';
 import { apiTransport } from '../../backend/dist/apiTransport.js';
 
 const fromUI = createRequire(new URL('../../ui/package.json', import.meta.url));
-const fromBackend = createRequire(new URL('../../backend/package.json', import.meta.url));
 const { createServer, loadConfigFromFile } = await import(pathToFileURL(fromUI.resolve('vite')));
-const express = fromBackend('express');
 process.env.MODE = 'browser';
 const config = (await loadConfigFromFile({ command: 'serve', mode: 'development' }, './ui/vite.config.mts')).config;
 const proxy = config.server.proxy['/api'];
 assert.equal(proxy.target, 'http://127.0.0.1:3000');
 assert.equal(proxy.changeOrigin, false);
-const app = express();
 const credential = createBrowserCredential();
 process.once('exit', credential.remove);
 let accepted = 0;
-app.use('/api', apiTransport(true, credential.token), (req, res) => { accepted++; res.sendStatus(204); });
-const backend = app.listen(0, '127.0.0.1');
+const authorize = apiTransport(true, credential.token);
+const backend = httpServer({ ServerResponse: Response }, (req, res) => {
+  if (authorize(req, res)) { accepted++; res.sendStatus(204); }
+}).listen(0, '127.0.0.1');
 await once(backend, 'listening');
 proxy.target = 'http://127.0.0.1:' + backend.address().port;
 const vite = await createServer({ ...config, configFile: false, root: './ui', logLevel: 'error',

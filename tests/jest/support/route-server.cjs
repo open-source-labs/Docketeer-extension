@@ -37,7 +37,7 @@ function serve(appFactory, tcp = false) {
       let text = '';
       response.setEncoding('utf8');
       response.on('data', chunk => { text += chunk; });
-      response.on('end', () => resolve({ status: response.statusCode, text }));
+      response.on('end', () => resolve({ status: response.statusCode, headers: response.headers, text }));
     });
     request.on('error', reject);
     request.setTimeout(2000, () => request.destroy(new Error('Route did not finish')));

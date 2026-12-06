@@ -1,4 +1,4 @@
-import type { RequestHandler } from 'express';
+import type { Handler } from '../../http';
 import type { LogObject } from '../../../types';
 import { CommandError, maxOutputBytes } from '../operation';
 import { readLogs } from './logStream';
@@ -35,12 +35,12 @@ function* parseLogString(output: string, containerName: string, offset: number):
   }
 }
 
-export const getAllLogs: RequestHandler<{}, unknown, unknown, { containerNames: string; start?: string; stop?: string; offset?: string }> = async (req, res) => {
+export const getAllLogs: Handler = async (req, res) => {
   const containerLogs: Record<'stdout' | 'stderr', LogObject[]> = {
     stdout: [],
     stderr: [],
   };
-  const { containerNames, start, stop } = req.query;
+  const { containerNames, start, stop } = req.query as { containerNames: string; start?: string; stop?: string };
   // The router validates query values before dispatch.
   const containerList = containerNames.split(',');
   const offset = Number(req.query.offset ?? 0);

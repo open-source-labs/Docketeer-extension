@@ -47,6 +47,12 @@ Retained packages kept their locked versions. The revision passed 366 tests acro
 
 Image severity, resource history and saved scan comparisons now render with SVG. Removing Chart.js, its React wrapper and its data-label plugin reduced UI production lockfile entries from 25 to 21. Across all emitted JavaScript files, the sum of their individually compressed gzip-9 sizes fell from 207,109 to 141,633 bytes. Cold Images JavaScript measured 110,283 bytes against the 120,000-byte CI budget.
 
+## Native HTTP backend
+
+Docketeer now serves its API with Node’s built-in HTTP server. The backend production lockfile and a clean production install both went from 66 package locations to one. The remaining package, `@turingpointde/cvss.js` 2.1.0, scores vulnerability findings. All retained packages kept their locked versions. Counting regular files under `node_modules` after `npm ci --omit=dev --ignore-scripts`, the install fell from 2,530,974 to 212,071 bytes, saving 2,318,903 bytes.
+
+The transport checks the Desktop socket or browser credential before parsing commands. Command bodies keep their 64 KiB limit, and JSON scan uploads keep their 50 MiB limit after decompression. A side-by-side fixture compared the Express and native servers on container inventory, cancellable statistics and saved scan uploads. All 35 paired cases matched on status, response body, selected HTTP headers and calls to the underlying operations. The installed AMD64 Desktop fixture also read inventory, sampled a disposable container and saved and reopened a synthetic scan over the guest socket.
+
 ## Release blockers
 
 | Before public release | Evidence needed |
