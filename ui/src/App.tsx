@@ -1,5 +1,5 @@
-import { lazy } from 'react';
-import { Navigate, Routes, Route } from 'react-router';
+import { lazy, useEffect } from 'react';
+import { CurrentPath, navigate, useHashPath } from './navigation';
 import SharedLayout from './components/SharedLayout/SharedLayout';
 
 const Containers = lazy(() => import('./components/Containers/Containers'));
@@ -11,21 +11,32 @@ const Images = lazy(() => import('./components/Images/Images'));
 const Network = lazy(() => import('./components/Network/Network'));
 const Configuration = lazy(() => import('./components/Configuration/Configuration'));
 
+const pages: Record<string, React.ReactElement> = {
+  '/containers': <Containers />,
+  '/volume': <VolumeHistory />,
+  '/metrics': <Metrics />,
+  '/snapshots': <Snapshots />,
+  '/logs': <ProcessLogs />,
+  '/images': <Images />,
+  '/network': <Network />,
+  '/configuration': <Configuration />,
+};
+
 export default function App() {
-  return (
-    <Routes>
-      <Route element={<SharedLayout />}>
-        <Route index element={<Navigate to="/images" replace />} />
-        <Route path="containers" element={<Containers />} />
-        <Route path="volume" element={<VolumeHistory />} />
-        <Route path="metrics" element={<Metrics />} />
-        <Route path="snapshots" element={<Snapshots />} />
-        <Route path="logs" element={<ProcessLogs />} />
-        <Route path="images" element={<Images />} />
-        <Route path="network" element={<Network />} />
-        <Route path="system-cleanup" element={<Navigate to="/containers" replace />} />
-        <Route path="configuration" element={<Configuration />} />
-      </Route>
-    </Routes>
-  );
+  const path = useHashPath();
+  const route = path.replace(/\/+$/, '').toLowerCase();
+  let pagePath = route;
+  try {
+    // Decode each segment independently so an encoded slash stays inside its segment.
+    pagePath = route.split('/').map(part => decodeURIComponent(part).replaceAll('/', '%2F')).join('/').toLowerCase();
+  } catch { /* Malformed escapes do not match a page. */ }
+  const redirect = pagePath === '' ? '/images' : pagePath === '/system-cleanup' ? '/containers' : undefined;
+  useEffect(() => {
+    if (redirect) navigate(redirect, true);
+  }, [redirect]);
+  const page = pages[pagePath];
+  if (!page && !redirect) return null;
+  return <CurrentPath.Provider value={path}>
+    <SharedLayout>{page}</SharedLayout>
+  </CurrentPath.Provider>;
 }

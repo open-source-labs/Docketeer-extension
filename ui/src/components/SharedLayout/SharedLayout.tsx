@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
-import { Outlet, NavLink, useLocation } from 'react-router';
+import { CurrentPath, NavLink } from '../../navigation';
 import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
 import { createAlert } from '../../reducers/alertReducer';
 import { dismissConfirmation } from '../../reducers/confirmationReducer';
@@ -21,7 +21,7 @@ const motionKey = 'docketeer.animateStarfield';
 
 const Alert = lazy(() => import('../Alert/Alert'));
 
-function SharedLayout(): React.JSX.Element {
+function SharedLayout({ children }: React.PropsWithChildren): React.JSX.Element {
   const [isOpen, setIsOpen] = useState<boolean>(false);
   const [checked, setChecked] = useState(() => {
     try {
@@ -38,7 +38,7 @@ function SharedLayout(): React.JSX.Element {
   useEffect(() => () => clearTimeout(hoverTimeout.current), []);
   const menuButton = useRef<HTMLButtonElement>(null);
   const dispatch = useAppDispatch();
-  const route = useLocation().pathname.replace(/\/+$/, '').toLowerCase();
+  const route = React.useContext(CurrentPath).replace(/\/+$/, '').toLowerCase();
 
   const hasAlert = useAppSelector(state => Boolean(state.alerts.notice || state.confirmations.prompt));
 
@@ -90,9 +90,7 @@ function SharedLayout(): React.JSX.Element {
           <ul>
             <li>
               <NavLink
-                className={({ isActive }) =>
-                  isActive ? styles.active : styles.navButton
-                }
+                className={styles.navButton} activeClassName={styles.active}
                 to="/images"
               >
                 Images
@@ -100,9 +98,7 @@ function SharedLayout(): React.JSX.Element {
             </li>
             <li>
               <NavLink
-                className={({ isActive }) =>
-                  isActive ? styles.active : styles.navButton
-                }
+                className={styles.navButton} activeClassName={styles.active}
                 to="/containers"
               >
                 Containers
@@ -110,9 +106,7 @@ function SharedLayout(): React.JSX.Element {
             </li>
             <li>
               <NavLink
-                className={({ isActive }) =>
-                  isActive ? styles.active : styles.navButton
-                }
+                className={styles.navButton} activeClassName={styles.active}
                 to="/metrics"
               >
                 Metrics
@@ -147,7 +141,7 @@ function SharedLayout(): React.JSX.Element {
       </nav>
       <div className={styles.navMargin}></div>
       {hasAlert && <Suspense fallback={<p role="status">Loading message…</p>}><Alert /></Suspense>}
-      <Suspense fallback={<p role="status">Loading page…</p>}><Outlet /></Suspense>
+      <Suspense fallback={<p role="status">Loading page…</p>}>{children}</Suspense>
     </div>
   );
 }

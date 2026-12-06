@@ -18,8 +18,6 @@ module.exports = {
     project('backend', nodeOptions),
     project('ui', {
       testEnvironment: 'jsdom',
-      // Exercise the ESM distributions used by routing and charts.
-      transformIgnorePatterns: ['/node_modules/(?!react-router/|@remix-run/route-pattern/|cookie-es/)'],
       modulePaths: ['<rootDir>/ui/node_modules'],
       setupFilesAfterEnv: ['<rootDir>/tests/jest/support/ui-setup.cjs'],
       moduleNameMapper: {

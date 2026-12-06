@@ -1,11 +1,9 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { Link, MemoryRouter, Route, Routes } from 'react-router';
 import Containers from '../../../ui/src/components/Containers/Containers';
 import { ContainerService } from '../../../ui/src/models/docker/ContainerService';
 import { NetworkService } from '../../../ui/src/models/docker/NetworkService';
 import Alert from '../../../ui/src/components/Alert/Alert';
-import Network from '../../../ui/src/components/Network/Network';
-import SharedLayout from '../../../ui/src/components/SharedLayout/SharedLayout';
+import App from '../../../ui/src/App';
 import { renderDocketeer, desktopRequest } from '../support/ui-fixture';
 
 const running = { ID: 'a', Names: 'api', Image: 'api:v1' };
@@ -76,18 +74,14 @@ test('the Containers route skips network inventory and the Networks route loads 
     }
     return [];
   });
-  renderDocketeer(<MemoryRouter initialEntries={['/containers']}>
-    <Link to="/network">Open Networks overview</Link>
-    <Routes><Route element={<SharedLayout />}>
-      <Route path="/containers" element={<Containers />} />
-      <Route path="/network" element={<Network />} />
-    </Route></Routes>
-  </MemoryRouter>);
+  window.history.replaceState(null, '', '#/containers');
+  renderDocketeer(<App />);
   await screen.findByRole('button', { name: 'Manage networks' });
   expect(request.mock.calls.map(([call]) => call.url)).toEqual([
     '/api/docker/container/running?size=0', '/api/docker/container/stopped?size=0',
   ]);
-  fireEvent.click(screen.getByRole('link', { name: 'Open Networks overview' }));
+  fireEvent.click(screen.getByRole('button', { name: 'More pages and actions' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Networks' }));
   expect(await screen.findByText('demo', { selector: 'th' })).toBeTruthy();
   expect(request.mock.calls.map(([call]) => call.url)).toEqual([
     '/api/docker/container/running?size=0', '/api/docker/container/stopped?size=0', '/api/docker/network/container',

@@ -2,10 +2,10 @@ import ContainersPage from '../../../ui/src/components/Containers/Containers';
 import { StrictMode } from 'react';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { findNonSerializableValue } from '@reduxjs/toolkit';
-import { HashRouter, MemoryRouter, Route, Routes } from 'react-router';
 import Alert from '../../../ui/src/components/Alert/Alert';
 import Containers from '../../../ui/src/components/Containers/Containers';
 import Images from '../../../ui/src/components/Images/Images';
+import { CurrentPath, useHashPath } from '../../../ui/src/navigation';
 import SharedLayout from '../../../ui/src/components/SharedLayout/SharedLayout';
 import { createAlert } from '../../../ui/src/reducers/alertReducer';
 import { fetchStoppedContainers } from '../../../ui/src/reducers/containerReducer';
@@ -96,7 +96,7 @@ test.each(['Remove'])('%s image uses the confirmed identity and waits for Docker
 
 test.each(['Clean up system', 'Close'])('Containers confirms system cleanup (%s)', async choice => {
   const request = desktopRequest(async () => undefined);
-  const { store } = renderDocketeer(<MemoryRouter><ContainersPage /><Alert /></MemoryRouter>);
+  const { store } = renderDocketeer(<><ContainersPage /><Alert /></>);
   expect(screen.queryByRole('dialog')).toBeNull();
   const cleanup = screen.getByRole('button', { name: 'System cleanup…' });
   cleanup.focus();
@@ -119,9 +119,13 @@ test.each(['Clean up system', 'Close'])('Containers confirms system cleanup (%s)
 test('navigation dismisses an unaccepted operation and a remount does not execute it', async () => {
   const request = desktopRequest(async () => []);
   window.history.replaceState(null, '', '#/first');
-  const { unmount } = renderDocketeer(<StrictMode><HashRouter><Routes><Route element={<SharedLayout />}>
-    <Route path="/first" element={<Containers />} /><Route path="/other" element={<p>Other</p>} />
-  </Route></Routes></HashRouter></StrictMode>, { containers });
+  function Fixture() {
+    const path = useHashPath();
+    return <CurrentPath.Provider value={path}><SharedLayout>
+      {path === '/first' ? <Containers /> : <p>Other</p>}
+    </SharedLayout></CurrentPath.Provider>;
+  }
+  const { unmount } = renderDocketeer(<StrictMode><Fixture /></StrictMode>, { containers });
   fireEvent.click(screen.getByRole('button', { name: 'Run' }));
   expect(await screen.findByRole('dialog')).toBeTruthy();
   await act(async () => { window.location.hash = '#/other'; });

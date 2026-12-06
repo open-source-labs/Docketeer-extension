@@ -59,6 +59,10 @@ The backend now has zero production npm dependencies. When OSV supplies a recogn
 
 New scans use FIRST’s scoring rules. A rescan can therefore show a different score or severity for the same advisory. Opening a saved scan displays its recorded ratings. There is no history migration. The versioned CVSS 4.0 tables and their BSD license ship with the backend. [FIRST scoring tables and reference calculator](https://github.com/FIRSTdotorg/cvss-v4-calculator/tree/c5b0d409ae9f57c44264c6ce5f27d89298e1d32a) · [CVSS 3.1 specification](https://www.first.org/cvss/v3-1/specification-document)
 
+## Hash navigation
+
+The eight UI pages use ordinary hash links and the browser’s history. Opening Docketeer at its root takes the user to Images. The older system-cleanup link opens Containers. Both redirects replace the current history entry, so Back returns to the preceding page. Removing React Router reduced UI production lockfile entries from 21 to 17. The cold Images build went from 110,283 to 97,768 bytes with the CI gzip measurement, saving 12,515 bytes.
+
 ## Release blockers
 
 | Before public release | Evidence needed |

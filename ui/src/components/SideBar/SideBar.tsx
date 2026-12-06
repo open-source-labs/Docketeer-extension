@@ -1,6 +1,6 @@
 import React from 'react';
 import styles from './SideBar.module.css';
-import { NavLink } from 'react-router';
+import { NavLink } from '../../navigation';
 
 import controls from '../global.module.css';
 
@@ -16,20 +16,18 @@ const SideBar = ({ toggleSideBar, animateStarfield, onStarfieldChange }: SideBar
       <div className={styles.primaryPages}>
         {['/images', '/containers', '/metrics'].map((path, index) => (
           <NavLink key={path} to={path} end onClick={toggleSideBar}
-            className={({ isActive }) => isActive ? styles.active : styles.navButton}>
+            className={styles.navButton} activeClassName={styles.active}>
             {['Images', 'Containers', 'Metrics'][index]}
           </NavLink>
         ))}
       </div>
       <div>
         <NavLink to="/network" onClick={toggleSideBar}
-          className={({ isActive }) => isActive ? styles.active : styles.navButton}>Networks</NavLink>
+          className={styles.navButton} activeClassName={styles.active}>Networks</NavLink>
       </div>
       <div>
         <NavLink
-          className={({ isActive }) =>
-            isActive ? styles.active : styles.navButton
-          }
+          className={styles.navButton} activeClassName={styles.active}
           to="/snapshots"
           onClick={toggleSideBar}
         >
@@ -38,9 +36,7 @@ const SideBar = ({ toggleSideBar, animateStarfield, onStarfieldChange }: SideBar
       </div>
       <div>
         <NavLink
-          className={({ isActive }) =>
-            isActive ? styles.active : styles.navButton
-          }
+          className={styles.navButton} activeClassName={styles.active}
           to="/volume"
           onClick={toggleSideBar}
         >
@@ -49,9 +45,7 @@ const SideBar = ({ toggleSideBar, animateStarfield, onStarfieldChange }: SideBar
       </div>
       <div>
         <NavLink
-          className={({ isActive }) =>
-            isActive ? styles.active : styles.navButton
-          }
+          className={styles.navButton} activeClassName={styles.active}
           to="/logs"
           onClick={toggleSideBar}
         >
@@ -60,9 +54,7 @@ const SideBar = ({ toggleSideBar, animateStarfield, onStarfieldChange }: SideBar
       </div>
       <div>
         <NavLink
-          className={({ isActive }) =>
-            isActive ? styles.active : styles.navButton
-          }
+          className={styles.navButton} activeClassName={styles.active}
           to="/configuration"
           onClick={toggleSideBar}
         >
