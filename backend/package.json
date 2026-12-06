@@ -14,9 +14,6 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "dependencies": {
-    "@turingpointde/cvss.js": "2.1.0"
-  },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "typescript": "7.0.2"

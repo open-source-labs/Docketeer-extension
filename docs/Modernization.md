@@ -49,9 +49,15 @@ Image severity, resource history and saved scan comparisons now render with SVG.
 
 ## Native HTTP backend
 
-Docketeer now serves its API with Node’s built-in HTTP server. The backend production lockfile and a clean production install both went from 66 package locations to one. The remaining package, `@turingpointde/cvss.js` 2.1.0, scores vulnerability findings. All retained packages kept their locked versions. Counting regular files under `node_modules` after `npm ci --omit=dev --ignore-scripts`, the install fell from 2,530,974 to 212,071 bytes, saving 2,318,903 bytes.
+Docketeer now serves its API with Node’s built-in HTTP server. The backend production lockfile and a clean production install both went from 66 package locations to one. At that revision, the remaining package, `@turingpointde/cvss.js` 2.1.0, scored vulnerability findings. All retained packages kept their locked versions. Counting regular files under `node_modules` after `npm ci --omit=dev --ignore-scripts`, the install fell from 2,530,974 to 212,071 bytes, saving 2,318,903 bytes.
 
 The transport checks the Desktop socket or browser credential before parsing commands. Command bodies keep their 64 KiB limit, and JSON scan uploads keep their 50 MiB limit after decompression. A side-by-side fixture compared the Express and native servers on container inventory, cancellable statistics and saved scan uploads. All 35 paired cases matched on status, response body, selected HTTP headers and calls to the underlying operations. The installed AMD64 Desktop fixture also read inventory, sampled a disposable container and saved and reopened a synthetic scan over the guest socket.
+
+## Vulnerability ratings for new scans
+
+The backend now has zero production npm dependencies. When OSV supplies a recognized publisher severity, Docketeer uses it. Otherwise it validates the reported vectors and uses the highest supported score. CVSS 3.0 and 3.1 use the base score. CVSS 4.0 applies the threat and environmental metrics supplied in the vector. A score of zero appears as Negligible. Findings without a supported rating appear as Unknown.
+
+New scans use FIRST’s scoring rules. A rescan can therefore show a different score or severity for the same advisory. Opening a saved scan displays its recorded ratings. There is no history migration. The versioned CVSS 4.0 tables and their BSD license ship with the backend. [FIRST scoring tables and reference calculator](https://github.com/FIRSTdotorg/cvss-v4-calculator/tree/c5b0d409ae9f57c44264c6ce5f27d89298e1d32a) · [CVSS 3.1 specification](https://www.first.org/cvss/v3-1/specification-document)
 
 ## Release blockers
 

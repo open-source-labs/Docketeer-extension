@@ -21,11 +21,6 @@ RUN --network=none npm run build
 
 FROM gcr.io/distroless/nodejs26-debian13@sha256:f85ef9442fcc1358b379e2dd37e1514e08f02cf3df92bb3f87be946c05507b0b AS runtime
 
-FROM ${NODE_IMAGE} AS production-deps
-WORKDIR /backend
-COPY backend/package*.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-
 FROM scratch AS osv-amd64
 ADD --checksum=sha256:fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 /osv
 FROM scratch AS osv-arm64
@@ -89,12 +84,8 @@ COPY metadata.json docketeer.svg /
 
 COPY --chmod=0555 --from=osv-binary /osv /usr/local/bin/osv-scanner
 COPY --from=backend-build /backend/dist /backend/dist
-COPY --from=production-deps /backend/package.json /backend/
-# Keep npm package manifests and licenses alongside runtime code.
-COPY --from=production-deps --exclude=**/test --exclude=**/safer-buffer/tests.js \
-    --exclude=**/*.map --exclude=**/*.d.ts --exclude=**/.github --exclude=**/.editorconfig \
-    --exclude=**/.eslintrc --exclude=**/eslint.config.mjs --exclude=**/.nycrc --exclude=**/tsconfig.json \
-    /backend/node_modules /backend/node_modules
+COPY backend/package.json /backend/
+COPY backend/controllers/osv/cvss/LICENSE /backend/licenses/cvss-v4
 COPY --from=ui-source /ui/build /ui
 COPY extension/docker-compose-prod.yaml /docker-compose.yaml
 ENV NODE_ENV=production

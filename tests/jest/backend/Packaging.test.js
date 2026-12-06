@@ -88,8 +88,7 @@ test('production and development use pinned target-native scanners, run image ve
   const stages = Array.from(recipe.matchAll(/^FROM (.+) AS (.+)$/gm));
   expect(stages.at(-1)[2]).toEqual('production');
   expect(recipe).toContain('FROM osv-${TARGETARCH} AS osv-binary');
-  expect(recipe).toContain('FROM ${NODE_IMAGE} AS production-deps');
-  expect(recipe).toContain('npm ci --omit=dev --ignore-scripts');
+  expect(recipe).not.toContain('AS production-deps');
   expect(recipe).toContain("verify(process.env.TARGETARCH, 'production')");
   expect(recipe).toContain('node /tmp/verify-runtime.cjs "$TARGETARCH" development');
 });

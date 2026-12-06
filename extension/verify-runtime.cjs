@@ -40,12 +40,8 @@ async function verify(arch, mode) {
   for (const file of ['/docker-compose.yaml', '/docketeer.svg']) fs.accessSync(file);
   const appRequire = createRequire('/backend/package.json');
   if (mode === 'production') {
-    for (const entry of fs.readdirSync('/backend/node_modules', { recursive: true, withFileTypes: true })) {
-      assert.ok(entry.name !== 'test' && !entry.name.endsWith('.map'), 'development input in runtime dependencies: ' + entry.name);
-      if (entry.name.endsWith('.node')) {
-        assert.equal(elfMachine(path.join(entry.parentPath, entry.name)), arch === 'amd64' ? 62 : 183);
-      }
-    }
+    assert.ok(!fs.existsSync('/backend/node_modules'), 'production backend has no installed npm packages');
+    fs.accessSync('/backend/licenses/cvss-v4');
     assert.equal(process.execPath, '/nodejs/bin/node');
     for (const binary of ['sh', 'bash', 'busybox', 'apt', 'dpkg', 'npm', 'npx', 'corepack', 'yarn', 'yarnpkg']) {
       for (const dir of process.env.PATH.split(':')) assert.ok(!fs.existsSync(path.join(dir, binary)), binary);

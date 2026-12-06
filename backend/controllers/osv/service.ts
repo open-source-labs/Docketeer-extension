@@ -113,7 +113,7 @@ async function readAdvisory(id: string, modified: string, signal: AbortSignal) {
   }
   const vectors = doc.severity ?? [];
   if (!Array.isArray(vectors) || !vectors.every(v => isRecord(v) && typeof v.type === 'string' && typeof v.score === 'string')) throw invalid();
-  const rating = await rateFinding(isRecord(doc.database_specific) ? doc.database_specific.severity : undefined, vectors);
+  const rating = rateFinding(isRecord(doc.database_specific) ? doc.database_specific.severity : undefined, vectors);
   const detail: Advisory = { ...rating, 'Reported severity vectors': vectors.map(v => v.type + ' ' + v.score).join(', '),
     Aliases: (doc.aliases as string[] | undefined)?.join(', ') ?? '', Modified: doc.modified,
     Description: typeof doc.summary === 'string' ? doc.summary.slice(0, 1024) : '' };
