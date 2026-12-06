@@ -1,3 +1,9 @@
+.overlay { max-width: none; }
+.overlay::backdrop {
+  background: rgb(0 0 0 / 50%);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
 .surface {
   color: var(--surface-text);
   background: var(--card-surface);

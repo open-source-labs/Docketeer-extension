@@ -13,9 +13,6 @@
   "license": "ISC",
   "dependencies": {
     "@docker/extension-api-client": "^0.4.2",
-    "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.1",
-    "@mui/material": "^9.6.0",
     "@reduxjs/toolkit": "^2.16.0",
     "chart.js": "^4.6.2",
     "chartjs-plugin-datalabels": "^2.2.0",

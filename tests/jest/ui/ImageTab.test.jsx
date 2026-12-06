@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import Alert from '../../../ui/src/components/Alert/Alert';
 import Images from '../../../ui/src/components/Images/Images';
@@ -222,7 +222,7 @@ test('two untagged scans completing out of order retain their Docker identities'
   expect(store.getState().images.imagesList.map(row => row.Vulnerabilities)).toEqual([{ High: 1 }, { High: 2 }]);
 });
 
-test('severity details stay with their image and dismiss from the modal backdrop', async () => {
+test('severity details stay with their image when switching dialog views', async () => {
   const high = { Package: 'worker-lib', Severity: 'High', 'Vulnerability ID': 'fixture-high' };
   const low = { Package: 'other-lib', Severity: 'Low', 'Vulnerability ID': 'fixture-low' };
   const request = desktopRequest(async () => ({ scanId:'rev1', provenance, everything: [high, low], vulnerabilites: { High: 1, Low: 1 },
@@ -237,8 +237,11 @@ test('severity details stay with their image and dismiss from the modal backdrop
   fireEvent.click(screen.getByRole('button', { name: 'Low 1' }));
   expect(screen.getByRole('cell', { name: 'fixture-low' })).toBeTruthy();
   const dialog = screen.getByRole('dialog', { name: 'Vulnerability table' });
-  const backdrop = dialog.parentElement.querySelector('[aria-hidden="true"]');
-  fireEvent.click(backdrop);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Show severity chart' }));
+  expect(await screen.findByRole('dialog', { name: 'Severity chart' })).toBe(dialog);
+  fireEvent.click(screen.getByRole('button', { name: 'View severity table' }));
+  expect(await screen.findByRole('dialog', { name: 'Vulnerability table' })).toBe(dialog);
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
   expect(screen.queryByRole('table')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'High 1 vulnerabilities' }));
   expect(screen.queryByText('Top packages · high severity')).toBeNull();

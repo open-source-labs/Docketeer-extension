@@ -1,8 +1,11 @@
 .modal { composes: surface from '../DialogSurface.module.css'; }
 .modal.modal {
   --action-width: 7rem;
+  position: fixed; inset: 0; margin: auto; height: fit-content;
   width: min(36rem, calc(100% - 2rem));
-  margin: 1rem; padding: 0; overflow: hidden; display: flex; flex-direction: column;
+  max-height: calc(100dvh - 4rem);
+  box-shadow: 0 11px 15px -7px #0003, 0 24px 38px 3px rgb(0 0 0 / 14%), 0 9px 46px 8px rgb(0 0 0 / 12%);
+  padding: 0; overflow: hidden; display: flex; flex-direction: column;
   background: var(--card-surface); color: var(--surface-text); border-radius: .75rem;
 }
 .header { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 1rem; padding: 1rem 1.25rem; border-bottom: 1px solid #53616e; }

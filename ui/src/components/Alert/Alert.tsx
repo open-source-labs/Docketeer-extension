@@ -1,6 +1,6 @@
 import DialogCloseButton from '../DialogCloseButton';
 import { useEffect, useId } from 'react';
-import Modal from '@mui/material/Modal';
+import Overlay from '../Overlay';
 import { useAppDispatch, useAppSelector } from '../../reducers/hooks';
 import { dismissNotice } from '../../reducers/alertReducer';
 import { answerConfirmation, confirmationMessage } from '../../reducers/confirmationReducer';
@@ -46,21 +46,19 @@ export default function Alert() {
   const actionStyle = target.kind === 'prune' || target.action === 'remove' ? styles.destructive : styles.primary;
 
   return (
-    <Modal open onClose={() => respond('deny')} sx={{ zIndex: 100000 }}>
-      <div className={styles.dialog} role="dialog" aria-modal="true" aria-labelledby={label}>
-        <div className={styles.general}>
-          <div className={styles.promptHeader}>
-            <p id={label}>{confirmationMessage(prompt.target)}</p>
-            <DialogCloseButton autoFocus onClose={() => respond('deny')} />
-          </div>
-          <div className={styles.buttonHolder}>
-            <button className={actionStyle} onClick={() => respond('accept')}>
-              {target.kind === 'prune' ? (target.scope === 'system' ? 'Clean up system' : 'Prune unused networks')
-                : target.action === 'remove' ? `Remove ${target.kind}` : target.action === 'stop' ? 'Stop container' : 'Start container'}
-            </button>
-          </div>
+    <Overlay className={styles.dialog} labelledBy={label} onClose={() => respond('deny')}>
+      <div className={styles.general}>
+        <div className={styles.promptHeader}>
+          <p id={label}>{confirmationMessage(prompt.target)}</p>
+          <DialogCloseButton onClose={() => respond('deny')} />
+        </div>
+        <div className={styles.buttonHolder}>
+          <button className={actionStyle} onClick={() => respond('accept')}>
+            {target.kind === 'prune' ? (target.scope === 'system' ? 'Clean up system' : 'Prune unused networks')
+              : target.action === 'remove' ? `Remove ${target.kind}` : target.action === 'stop' ? 'Stop container' : 'Start container'}
+          </button>
         </div>
       </div>
-    </Modal>
+    </Overlay>
   );
 }

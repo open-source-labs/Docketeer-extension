@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, within, waitFor } from '@testing-library/react';
 import VolumeHistory from '../../../ui/src/components/VolumeHistory/VolumeHistory';
 import Alert from '../../../ui/src/components/Alert/Alert';
 import { fetchAllContainersOnVolumes } from '../../../ui/src/reducers/volumeReducer';
@@ -30,7 +30,7 @@ test.each([true, false])('search and remove a volume (service succeeds: %s)', as
   fireEvent.click(screen.getByRole('button', { name: 'Remove volume' }));
   expect(screen.getByRole('dialog', { name: /Permanently remove volume beta and its stored data/ })).toBeTruthy();
   expect(request.mock.calls.some(([call]) => call.method === 'DELETE')).toBe(false);
-  fireEvent.click(screen.getByRole('button', { name: 'Remove volume' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove volume' }));
   if (success) {
     await waitFor(() => expect(store.getState().volumes.inventory.map(row => row.Name)).toEqual(['alpha']));
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
@@ -53,7 +53,7 @@ test('a late membership read cannot restore a volume after acknowledged removal'
     .mockImplementationOnce(() => members.promise);
   const { store } = renderDocketeer(<><VolumeHistory /><Alert /></>);
   fireEvent.click(await screen.findByRole('button', { name: 'Remove volume' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Remove volume' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove volume' }));
   let refresh;
   act(() => { refresh = store.dispatch(fetchAllContainersOnVolumes()); });
   expect(request).toHaveBeenCalledTimes(3);
@@ -100,7 +100,7 @@ test('a pending usage check blocks a volume removal after its prompt opened', as
   fireEvent.click(await screen.findByRole('button', { name: 'Remove volume' }));
   let refresh;
   act(() => { refresh = store.dispatch(fetchAllContainersOnVolumes()); });
-  fireEvent.click(screen.getByRole('button', { name: 'Remove volume' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove volume' }));
   expect(await screen.findByText(/Volume usage changed or is unavailable/)).toBeTruthy();
   expect(request.mock.calls.map(([call]) => call.method)).toEqual(['GET', 'GET']);
   await act(async () => { response.resolve([]); await refresh; });

@@ -176,7 +176,7 @@ test('only running cards in view request measurements and the SDK rejects a diff
   } finally { delete globalThis.IntersectionObserver; }
 });
 
-test.each(['Escape', 'backdrop'])('network dialog restores focus and scrolling after %s', async dismissal => {
+test.each(['Escape', 'backdrop'])('network dialog restores focus after %s', async dismissal => {
   desktopRequest();
   renderDocketeer(<Containers />, {
     containers: { runningList: [{ ...running, Networks: [] }], stoppedList: [] },
@@ -186,17 +186,17 @@ test.each(['Escape', 'backdrop'])('network dialog restores focus and scrolling a
   opener.focus();
   fireEvent.click(opener);
   const dialog = screen.getByRole('dialog', { name: 'Manage networks' });
-  expect(document.body.style.overflow).toBe('hidden');
+  expect(dialog.open).toBe(true);
   if (dismissal === 'Escape') {
-    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
   } else {
-    const outside = dialog.parentElement;
-    fireEvent.mouseDown(outside);
-    fireEvent.click(outside);
+    // Exercise the light-dismiss fallback in a browser without closedBy.
+    const pointer = type => new MouseEvent(type, { bubbles: true, clientX: -1 });
+    fireEvent(dialog, pointer('pointerdown'));
+    fireEvent(dialog, pointer('pointerup'));
   }
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(document.activeElement).toBe(opener);
-  expect(document.body.style.overflow).toBe('');
 });
 
 test('a pending stop consumes its prompt and a failed stop does not refresh inventory', async () => {
@@ -252,4 +252,17 @@ test('equal network names and a reused container name use the selected Docker id
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
     method: 'POST', data: { networkName: networks[0].networkId, containerName: container.ID },
   })));
+});
+
+test('a pointer gesture that starts inside the network dialog does not dismiss it', async () => {
+  desktopRequest(async () => []);
+  renderDocketeer(<Containers />, {
+    containers: { runningList: [running], stoppedList: [] },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Manage networks' }));
+  const dialog = screen.getByRole('dialog');
+  await screen.findByText('No networks available.');
+  fireEvent.pointerDown(screen.getByRole('heading', { name: 'Manage networks' }));
+  fireEvent(dialog, new MouseEvent('pointerup', { bubbles: true, clientX: -1 }));
+  expect(dialog.open).toBe(true);
 });

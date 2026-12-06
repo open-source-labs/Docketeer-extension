@@ -34,7 +34,7 @@ test('prompt and action survive JSON round trips, and background notices do not 
   expect(JSON.parse(JSON.stringify(decision))).toEqual(decision);
   act(() => { store.dispatch(createAlert('A background read finished.', 5, 'info')); });
   expect(screen.getByRole('dialog')).toBe(dialog);
-  fireEvent.keyDown(dialog, { key: 'Escape' });
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByRole('status').textContent).toMatch(/remove worker has been cancelled/);
   expect(document.activeElement).toBe(trigger);
@@ -245,6 +245,11 @@ test('Containers creates the configured image only after submission', async () =
   fireEvent.change(screen.getByLabelText('Container TCP port'), { target: { value: '80' } });
   expect(request.mock.calls.some(([call]) => call.method === 'POST')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Create and start' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  fireEvent.submit(dialog.querySelector('form'));
+  expect(dialog.open).toBe(true);
+  expect(request.mock.calls.filter(([call]) => call.method === 'POST')).toHaveLength(1);
   expect(request.mock.calls.find(([call]) => call.method === 'POST')[0].data).toEqual({
     imageName: 'demo/worker:v2', containerName: 'my-worker', detached: true, ports: { host: 8080, container: 80 },
   });
