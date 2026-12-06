@@ -31,6 +31,18 @@ On November 29, the production images examined in that review each returned one 
 
 The December 5 production rescan (build revision `55dc8265`) queried 268 discovered package coordinates per architecture. Against a same-day scan with the previous pin, AMD64 and ARM64 each cleared 14 Debian OpenSSL matches (nine high, three medium, and two unknown). Each updated scan returned one critical, six high, 13 medium, three low, and five unknown matches. Two medium matches remain in Debian OpenSSL. The remaining critical and high matches are in glibc and the GCC runtime. The discovered-package scan does not assess Node’s embedded OpenSSL. Both architectures passed production startup and shutdown checks, with ARM64 under emulation.
 
+## Native dialogs and UI dependencies
+
+The native-dialog revision removed Material UI and Emotion. Create container, Filter metrics, Manage networks, image results, scan history and confirmations share the browser’s modal dialog. Toasts remain non-modal and dismissible. The comparison below measures this change against the December 5 candidate.
+
+| Measure | Before | After | Reduction |
+|---|---:|---:|---:|
+| UI production package locations in the lockfile and clean install | 104 | 25 | 79 |
+| Cold Images JavaScript, gzip level 9 | 110,304 B | 110,262 B | 42 B |
+| Cold Containers JavaScript, gzip level 9 | 142,879 B | 106,949 B | 35,930 B |
+
+Retained packages kept their locked versions. The revision passed 366 tests across 35 suites and both TypeScript checks. Standalone Chrome scored 100 in all 36 Lighthouse accessibility checks. Separate axe checks found no WCAG A/AA violations in 32 open-dialog cases. The installed Docker Desktop fixture served scan history successfully. Interactive checks in its WebView remain pending.
+
 ## Release blockers
 
 | Before public release | Evidence needed |
