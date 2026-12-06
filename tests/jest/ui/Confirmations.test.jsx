@@ -75,7 +75,7 @@ test('confirmed removal is single-use through refresh and a late inventory canno
 
 test.each(['Remove'])('%s image uses the confirmed identity and waits for Docker', async action => {
   const mutation = Promise.withResolvers();
-  const request = desktopRequest(({ method }) => method === 'GET' ? [] : mutation.promise);
+  const request = desktopRequest(({ method }) => method === 'GET' ? [image] : mutation.promise);
   const { store } = renderDocketeer(<><Images /><Alert /></>, {
     images: { imagesList: [image], loaded: true, isSaved: false, timeStamp: '' },
   });
@@ -83,15 +83,15 @@ test.each(['Remove'])('%s image uses the confirmed identity and waits for Docker
   const prompt = screen.getByRole('dialog', { name: new RegExp(action.toLowerCase() + ' demo/worker:v2') });
   if (action === 'Remove') expect(prompt.textContent).toMatch(/def.*all of its local tags/);
   fireEvent.click(screen.getByRole('button', { name: 'Remove image' }));
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
-  expect(request.mock.calls[0][0]).toMatchObject(action === 'Remove'
+  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(request.mock.calls[1][0]).toMatchObject(action === 'Remove'
     ? { method: 'DELETE', url: '/api/docker/image/def' }
     : { method: 'POST', url: '/api/docker/image/run', data: { imageName: 'demo/worker', tag: 'v2', containerName: 'worker', detached: true } });
   expect(store.getState().images.imagesList).toEqual([image]);
   await act(async () => mutation.resolve());
   expect(screen.getByRole('status').textContent).toMatch(action === 'Run' ? /Started container worker/ : /Completed/);
   expect(store.getState().images.imagesList).toEqual([]);
-  expect(request).toHaveBeenCalledTimes(action === 'Remove' ? 1 : 2);
+  expect(request).toHaveBeenCalledTimes(action === 'Remove' ? 2 : 3);
 });
 
 test.each(['Clean up system', 'Close'])('Containers confirms system cleanup (%s)', async choice => {

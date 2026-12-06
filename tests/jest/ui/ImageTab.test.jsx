@@ -1,10 +1,20 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useState } from 'react';
 import Alert from '../../../ui/src/components/Alert/Alert';
 import Images from '../../../ui/src/components/Images/Images';
 import { fetchImages, receivedScan, deleteImage } from '../../../ui/src/reducers/imageReducer';
 import { renderDocketeer, desktopRequest } from '../support/ui-fixture';
 
-function showImage(image) {
+function mockInventory(request, rows) {
+  request.mockResolvedValueOnce(rows.map(({ ID, Repository, Tag, ScanName }) => ({ ID, Repository, Tag, ScanName })));
+}
+
+function scansSent(request) {
+  return request.mock.calls.filter(([call]) => call.url === '/api/docker/image/scan').map(([call]) => call.data.imageId);
+}
+
+function showImage(image, request) {
+  mockInventory(request, [image]);
   return renderDocketeer(<Images />, {
     images: { imagesList: [image], isSaved: false, timeStamp: '', totalVul: 0 },
   });
@@ -16,15 +26,19 @@ const provenance = {
   image:'sha256:'+'a'.repeat(64), archiveIdentity:'sha256:'+'b'.repeat(64),discoveredAt:41, platform:'linux/amd64', completedAt:42, coverage:'discovered-package-versions',
   completeness:'queried', freshness:'unknown', discovered:1, queried:1, skipped:0, extractionWarnings:false,
 };
-function startScan() { fireEvent.click(screen.getByRole('button',{name:'Scan all images'})); }
+async function startScan() {
+  const button = screen.getByRole('button', { name: 'Scan all images' });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+}
 
 test('pending scan resolves into the severity count for the selected image', async () => {
   let finish;
   const request = desktopRequest(() => new Promise(resolve => { finish = resolve; }));
-  const { store } = showImage(image);
+  const { store } = showImage(image, request);
   expect(screen.getByText('worker')).toBeTruthy();
-  expect(request).not.toHaveBeenCalled();
-  startScan();
+  expect(scansSent(request)).toEqual([]);
+  await startScan();
   expect(screen.queryByText(/OSV package matches/)).toBeNull();
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
     method: 'POST', url: '/api/docker/image/scan', data: expect.objectContaining({ scanName: image.ScanName, imageId: image.ID,disclosure:'osv-package-metadata' }),
@@ -34,17 +48,54 @@ test('pending scan resolves into the severity count for the selected image', asy
   expect(store.getState().images.isSaved).toBe(true);
 });
 
-test('already populated image displays results without another scan', () => {
+test('already populated image displays results without another scan', async () => {
   const request = desktopRequest();
-  showImage({ ...image, Vulnerabilities: { Low: 3 } });
+  const { store } = showImage({ ...image, Vulnerabilities: { Low: 3 } }, request);
   expect(screen.getByText('OSV package matches (3)')).toBeTruthy();
-  expect(request).not.toHaveBeenCalled();
+  await waitFor(() => expect(store.getState().images.loaded).toBe(true));
+  expect(request.mock.calls.map(([call]) => call.url)).toEqual(['/api/docker/image']);
+});
+
+test('revisiting Images shows the last inventory immediately and reconciles it on success', async () => {
+  const refresh = Promise.withResolvers();
+  const previous = { ...image, ID: 'previous', Repository: 'retagged', ScanName: 'retagged:v1' };
+  const replacement = { ...previous, ID: 'replacement' };
+  const added = { ...image, ID: 'added', Repository: 'new-worker', ScanName: 'new-worker:v1' };
+  const request = desktopRequest(() => refresh.promise);
+  function Page() {
+    const [open, show] = useState(false);
+    return <><button onClick={() => show(!open)}>Toggle images</button>{open && <Images />}</>;
+  }
+  const { store } = renderDocketeer(<Page />, { images: {
+    imagesList: [{ ...image, scanId: 'cached', Vulnerabilities: { Low: 3 } },
+      { ...previous, scanId: 'old-revision', Vulnerabilities: { High: 4 } }],
+    loaded: true, isSaved: true, timeStamp: 'cached',
+  } });
+  const toggle = screen.getByRole('button', { name: 'Toggle images' });
+  fireEvent.click(toggle);
+  expect(screen.getByText('OSV package matches (3)')).toBeTruthy();
+  expect(screen.getByText('OSV package matches (4)')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Rescan' }).disabled).toBe(true);
+  await act(async () => refresh.resolve([replacement, image, added]));
+  expect(screen.getByText('new-worker')).toBeTruthy();
+  expect(screen.getByText('OSV package matches (3)')).toBeTruthy();
+  expect(screen.queryByText('OSV package matches (4)')).toBeNull();
+  expect(store.getState().images.isSaved).toBe(false);
+  expect(store.getState().images.imagesList[1].scanId).toBe('cached');
+
+  fireEvent.click(toggle);
+  request.mockRejectedValueOnce(new Error('Docker unavailable'));
+  fireEvent.click(toggle);
+  expect((await screen.findByRole('alert')).textContent).toBe('Could not refresh Docker images.');
+  expect(screen.getByText('new-worker')).toBeTruthy();
+  expect(screen.getByText('OSV package matches (3)')).toBeTruthy();
+  expect(request.mock.calls.map(([call]) => call.url)).toEqual(['/api/docker/image', '/api/docker/image']);
 });
 
 test('an untagged image is scanned by Docker ID', async () => {
   const request = desktopRequest(() => new Promise(() => {}));
-  showImage({ ID: 'abcdef123456', Repository: '<none>', Tag: '<none>', ScanName: '<none>:<none>' });
-  startScan();
+  showImage({ ID: 'abcdef123456', Repository: '<none>', Tag: '<none>', ScanName: '<none>:<none>' }, request);
+  await startScan();
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
     method: 'POST', url: '/api/docker/image/scan', data: expect.objectContaining({ scanName: 'abcdef123456', imageId: 'abcdef123456' }),
   })));
@@ -57,12 +108,13 @@ test('scan queue reports every state and retries a failed image after waiting im
   const imagesList = Array.from({ length: 5 }, (_, i) => ({
     ...image, ID: String(i), Repository: 'worker-' + i, ScanName: 'worker-' + i + ':v1',
   }));
+  mockInventory(request, imagesList);
   renderDocketeer(<Images />, { images: { imagesList, isSaved: false, timeStamp: '' } });
   const result = { scanId: 'rev', provenance, vulnerabilites: {}, everything: [], timeStamp: 'fixture', saved: false };
   const progress = screen.getByRole('progressbar', { name: 'Scan progress' });
   expect(screen.getAllByText('Waiting')).toHaveLength(5);
-  startScan();
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await startScan();
+  await waitFor(() => expect(scansSent(request)).toHaveLength(2));
   expect(screen.getByRole('heading', { name: 'Scan progress (worker-0:v1, worker-1:v1)' })).toBeTruthy();
   await act(async () => scans[0].resolve(result));
   await act(async () => scans[1].reject(new Error('Scan unavailable')));
@@ -76,7 +128,7 @@ test('scan queue reports every state and retries a failed image after waiting im
   expect(screen.getByText('2 waiting · 2 scanning · 1 finished · 0 failed')).toBeTruthy();
   await act(async () => scans[2].resolve(result));
   await act(async () => scans[3].resolve(result));
-  expect(request.mock.calls.map(([call]) => call.data.imageId)).toEqual(['0', '1', '2', '3', '4', '1']);
+  expect(scansSent(request)).toEqual(['0', '1', '2', '3', '4', '1']);
   await act(async () => Promise.all(scans.slice(4).map(scan => scan.resolve(result))));
   expect(screen.getAllByText('Finished')).toHaveLength(5);
   expect(screen.getByRole('heading', { name: 'Scan progress' })).toBeTruthy();
@@ -86,26 +138,28 @@ test('scan queue reports every state and retries a failed image after waiting im
 test('a failed durable save never announces success or saves twice while pending', async () => {
   const write = Promise.withResolvers();
   const request = desktopRequest(() => write.promise);
+  mockInventory(request, [image]);
   const { store } = renderDocketeer(<><Images /><Alert /></>, {
     images: { imagesList: [{ ...image, Vulnerabilities: { Low: 1 } }], timeStamp: 'fixture', isSaved: false },
   });
   const button = screen.getByRole('button', { name: 'Save scan' });
   fireEvent.click(button);
   fireEvent.click(button);
-  await waitFor(() => expect(request).toHaveBeenCalled());
+  await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/docker/image/savescan' })));
   expect(screen.queryByText('Scan saved.')).toBeNull();
   await act(async () => write.reject(new Error('write failed')));
   expect(await screen.findByText(/Could not confirm that the scan was saved/)).toBeTruthy();
   expect(store.getState().images.isSaved).toBe(false);
-  expect(request).toHaveBeenCalledTimes(1);
+  expect(request.mock.calls.filter(([call]) => call.url.endsWith('/savescan'))).toHaveLength(1);
   expect(fetch).not.toHaveBeenCalled();
   expect(button.disabled).toBe(false);
 });
 
-test('a zero-match scan displays its package match count without a coverage disclosure', () => {
-  showImage({...image,Vulnerabilities:{},provenance});
+test('a zero-match scan displays its package match count without a coverage disclosure', async () => {
+  const { store } = showImage({...image,Vulnerabilities:{},provenance}, desktopRequest());
   expect(screen.getByText('OSV package matches (0)')).toBeTruthy();
   expect(screen.queryByText(/Scan coverage/)).toBeNull();
+  await waitFor(() => expect(store.getState().images.loaded).toBe(true));
 });
 
 test.each([
@@ -120,10 +174,10 @@ test.each([
     if (url === '/api/docker/image') return [{ ...image, Containers: '0' }];
     throw new Error('Unexpected request');
   });
-  const { store } = showImage({ ...image, Containers: '1', scanId, provenance, Vulnerabilities: { Low: 1 } });
+  const { store } = showImage({ ...image, Containers: '1', scanId, provenance, Vulnerabilities: { Low: 1 } }, request);
   fireEvent.click(screen.getByRole('button', { name: 'Save scan' }));
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({ url: '/api/docker/image/savescan' })));
-  await act(async () => { await store.dispatch(fetchImages('prune')).unwrap(); });
+  await act(async () => { await store.dispatch(fetchImages()).unwrap(); });
   expect(store.getState().images.imagesList[0].Containers).toBe('0');
   expect(store.getState().images.imagesList[0].provenance).toEqual(provenance);
   if (change === 'removed image') {
@@ -137,15 +191,15 @@ test.each([
   }
   await act(async () => write.resolve({ saved: true }));
   expect(store.getState().images.isSaved).toBe(expected);
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledTimes(3);
 });
 
 test('a scan completed after unmount cannot publish stale results', async () => {
   const scan = Promise.withResolvers();
   const request = desktopRequest(() => scan.promise);
-  const { store, unmount } = showImage(image);
-  startScan();
-  await waitFor(() => expect(request).toHaveBeenCalled());
+  const { store, unmount } = showImage(image, request);
+  await startScan();
+  await waitFor(() => expect(scansSent(request)).toHaveLength(1));
   unmount();
   await act(async () => scan.resolve({ scanId:'rev1', provenance, vulnerabilites: { High: 2 }, everything: [], timeStamp: 'stale', saved: true }));
   expect(store.getState().images.timeStamp).toBe('');
@@ -156,11 +210,12 @@ test('two untagged scans completing out of order retain their Docker identities'
   const scans = [Promise.withResolvers(), Promise.withResolvers()];
   const rows = ['a', 'b'].map(ID => ({ ID, Repository: '<none>', Tag: '<none>', ScanName: '<none>:<none>' }));
   const request = desktopRequest(({ data }) => scans[data.scanName === 'a' ? 0 : 1].promise);
+  mockInventory(request, rows);
   const { store } = renderDocketeer(<Images />, {
     images: { imagesList: rows, isSaved: false, timeStamp: '' },
   });
-  startScan();
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  await startScan();
+  await waitFor(() => expect(scansSent(request)).toHaveLength(2));
   const result = count => ({ scanId:'rev1',provenance,everything: [], vulnerabilites: { High: count }, timeStamp: 'fixture', saved: false });
   await act(async () => scans[1].resolve(result(2)));
   await act(async () => scans[0].resolve(result(1)));
@@ -170,10 +225,10 @@ test('two untagged scans completing out of order retain their Docker identities'
 test('severity details stay with their image and dismiss from the modal backdrop', async () => {
   const high = { Package: 'worker-lib', Severity: 'High', 'Vulnerability ID': 'fixture-high' };
   const low = { Package: 'other-lib', Severity: 'Low', 'Vulnerability ID': 'fixture-low' };
-  desktopRequest(async () => ({ scanId:'rev1', provenance, everything: [high, low], vulnerabilites: { High: 1, Low: 1 },
+  const request = desktopRequest(async () => ({ scanId:'rev1', provenance, everything: [high, low], vulnerabilites: { High: 1, Low: 1 },
     timeStamp: 'now', saved: false }));
-  const view = showImage(image);
-  startScan();
+  const view = showImage(image, request);
+  await startScan();
   await screen.findByText('OSV package matches (2)');
   fireEvent.click(screen.getByRole('button', { name: 'High 1 vulnerabilities' }));
   expect(screen.getByText('Top packages · high severity')).toBeTruthy();
@@ -202,22 +257,23 @@ test('changing the image page preserves running scans and one batch scans every 
   const imagesList = Array.from({ length: 25 }, (_, i) => ({
     ...image, ID: String(i), Repository: `worker-${i}`, ScanName: `worker-${i}:v1`,
   }));
+  mockInventory(request, imagesList);
   renderDocketeer(<Images />, { images: { imagesList, isSaved: false, timeStamp: '' } });
   expect(screen.getAllByRole('article')).toHaveLength(24);
   expect(screen.queryByRole('article', { name: 'worker-24:v1' })).toBeNull();
-  expect(request).not.toHaveBeenCalled();
-  startScan();
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+  expect(scansSent(request)).toEqual([]);
+  await startScan();
+  await waitFor(() => expect(scansSent(request)).toHaveLength(2));
   const next = screen.getByRole('button', { name: 'Next' });
   next.focus();
   fireEvent.click(next);
   expect(document.activeElement).toBe(next);
   expect(screen.getAllByRole('article')).toHaveLength(1);
   expect(screen.getByRole('article', { name: 'worker-24:v1' })).toBeTruthy();
-  expect(request).toHaveBeenCalledTimes(2);
+  expect(scansSent(request)).toHaveLength(2);
   await act(async () => first.resolve(result));
   await screen.findByText('0 waiting · 0 scanning · 25 finished · 0 failed');
-  expect(request.mock.calls.map(([call]) => call.data.imageId)).toEqual(imagesList.map(row => row.ID));
+  expect(scansSent(request)).toEqual(imagesList.map(row => row.ID));
 });
 
 test('a settled mixed batch saves findings and identifies the failed images separately', async () => {
@@ -226,13 +282,14 @@ test('a settled mixed batch saves findings and identifies the failed images sepa
     return Promise.reject(new Error('Scan failed'));
   });
   const failed = { ...image, ID: 'other-id', ScanName: 'other:v1' };
+  mockInventory(request, [image, failed]);
   renderDocketeer(<Images />, { images: {
     imagesList: [{ ...image, Vulnerabilities: {}, provenance, scanId: 'rev1' }, failed],
     isSaved: false, timeStamp: 'fixture',
   } });
   const save = screen.getByRole('button', { name: 'Save scan' });
   expect(save.disabled).toBe(true);
-  startScan();
+  await startScan();
   await waitFor(() => expect(save.disabled).toBe(false));
   fireEvent.click(save);
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
@@ -253,9 +310,10 @@ test('batch retry requests only failed images and preserves completed scans', as
     }
     return {scanId:'rev',provenance,vulnerabilites:{},everything:[],timeStamp:'fixture',saved:false};
   });
+  mockInventory(request, imagesList);
   renderDocketeer(<Images />, {images:{imagesList,isSaved:false,timeStamp:''}});
-  startScan();
+  await startScan();
   fireEvent.click(await screen.findByRole('button',{name:'Retry failed (2)'}));
   await screen.findByText('0 waiting · 0 scanning · 3 finished · 0 failed');
-  expect(request.mock.calls.map(([call]) => call.data.imageId)).toEqual(['one','two','three','two','three']);
+  expect(scansSent(request)).toEqual(['one','two','three','two','three']);
 });

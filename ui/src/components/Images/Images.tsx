@@ -71,7 +71,8 @@ const Images = (): React.JSX.Element => {
 	const time: string = useAppSelector((state) => state.images.timeStamp);
 	const isSavedState: boolean = useAppSelector((state) => state.images.isSaved);
   const loaded = useAppSelector(state => state.images.loaded);
-  const [inventoryError, setInventoryError] = useState(false);
+  const inventoryError = useAppSelector(state => state.images.inventoryError);
+  const refreshing = useAppSelector(state => Boolean(state.images.inventoryRequest));
   const queue = useScanQueue(imagesList);
   const { retry } = queue;
   const progress = queue.counts;
@@ -87,12 +88,9 @@ const Images = (): React.JSX.Element => {
   const visibleCards = imagesList.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
 
   useEffect(() => {
-    if (store.getState().images.imagesList.length) return;
     const request = dispatch(fetchImages());
-    let active = true;
-    request.unwrap().catch(() => { if (active) setInventoryError(true); });
-    return () => { active = false; request.abort(); };
-  }, [dispatch, store]);
+    return () => request.abort();
+  }, [dispatch]);
   useEffect(() => () => save.current?.abort(), []);
 
   const confirmRemoval = useCallback(({ ID, Repository, Tag }: ImageType) => {
@@ -140,14 +138,14 @@ const Images = (): React.JSX.Element => {
       <section aria-label="Online vulnerability scanning" className={styles.panel}>
         <div className={styles.buttonDiv}>
           {imagesList.length > 0 &&
-            <button className={styles.button} disabled={queue.started || progress.Waiting === 0} onClick={() => startBatch()}>
+            <button className={styles.button} disabled={refreshing || queue.started || progress.Waiting === 0} onClick={() => startBatch()}>
               Scan all images
             </button>}
           {progress.Failed > 0 && <button className={styles.button} disabled={saving}
             onClick={() => queue.retry(queue.failed)}>Retry failed ({progress.Failed})</button>}
           {/* RESCAN */}
           <button
-            disabled={!scanDone || saving}
+            disabled={refreshing || !scanDone || saving}
             className={styles.button}
             onClick={() => startBatch(true)}>
             Rescan
@@ -184,8 +182,8 @@ const Images = (): React.JSX.Element => {
         <h2>Images {loaded || imagesList.length > 0 ? `(${imagesList.length})` : ''}</h2>
         <span>{time && progress.Finished > 0 ? `Last scan · ${time}` : ''}</span>
       </div>
-      {inventoryError && <p role="alert">Could not load Docker images.</p>}
-      {loaded && imagesList.length === 0 && <p>No Docker images found.</p>}
+      {inventoryError && <p role="alert">{loaded || imagesList.length ? 'Could not refresh Docker images.' : 'Could not load Docker images.'}</p>}
+      {loaded && !inventoryError && imagesList.length === 0 && <p>No Docker images found.</p>}
       {pageCount > 1 && <nav aria-label="Image pages" className={styles.pagination}>
         <button type="button" aria-disabled={currentPage === 0}
           onClick={() => { if (currentPage > 0) setPage(currentPage - 1); }}>Previous</button>

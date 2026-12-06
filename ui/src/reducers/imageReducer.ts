@@ -10,6 +10,7 @@ import { severityGroups, type ScanResult } from "../../../backend/contracts/scan
 
 interface ImageState {
   inventoryRequest?: string;
+  inventoryError?: boolean;
   savedBatch?: string;
   imagesList: ImageType[];
   timeStamp: string;
@@ -27,7 +28,7 @@ const initialState: ImageState = {
 
 export const fetchImages = createAsyncThunk(
   "images/fetchImages",
-  (_reason: 'prune' | void, { signal }) => ImageService.getImages(signal)
+  (_: void, { signal }) => ImageService.getImages(signal)
 );
 
 function topPackages(findings: ScanFinding[]) {
@@ -98,31 +99,29 @@ export const imageSlice = createSlice({
 	extraReducers(builder) {
 		builder.addCase(fetchImages.pending, (state, action) => {
       state.inventoryRequest = action.meta.requestId;
+      delete state.inventoryError;
     }).addCase(fetchImages.fulfilled, (state, action) => {
       if (state.inventoryRequest !== action.meta.requestId) return;
       delete state.inventoryRequest;
       state.loaded = true;
-      if (action.meta.arg === 'prune') {
-        // A prune is not a rescan. Keep results for the same Docker image and tag, including
-        // scans completed while the inventory read was in flight.
-        const previous = new Map(state.imagesList.map(image => [taggedImageKey(image), image]));
-        const sameLength = previous.size === state.imagesList.length && previous.size === action.payload.length;
-        state.imagesList = action.payload.map(row => {
-          const key = taggedImageKey(row);
-          const image = previous.get(key);
-          previous.delete(key);
-          if (!image?.Vulnerabilities) return row;
-          const { scanId, provenance, Vulnerabilities, Everything, Top3Obj } = image;
-          return { ...row, scanId, provenance, Vulnerabilities, Everything, Top3Obj };
-        });
-        if (sameLength && !previous.size) return;
-      } else {
-        state.imagesList = action.payload;
-      }
+      // Reconcile against the live results, including scans completed while the read was in flight.
+      const previous = new Map(state.imagesList.map(image => [taggedImageKey(image), image]));
+      const sameLength = previous.size === state.imagesList.length && previous.size === action.payload.length;
+      state.imagesList = action.payload.map(row => {
+        const key = taggedImageKey(row);
+        const image = previous.get(key);
+        previous.delete(key);
+        if (!image?.Vulnerabilities) return row;
+        const { scanId, provenance, Vulnerabilities, Everything, Top3Obj } = image;
+        return { ...row, scanId, provenance, Vulnerabilities, Everything, Top3Obj };
+      });
+      if (sameLength && previous.size === 0) return;
       state.isSaved = false;
       delete state.savedBatch;
     }).addCase(fetchImages.rejected, (state, action) => {
-      if (state.inventoryRequest === action.meta.requestId) delete state.inventoryRequest;
+      if (state.inventoryRequest !== action.meta.requestId) return;
+      delete state.inventoryRequest;
+      if (!action.meta.aborted) state.inventoryError = true;
 		});
 	},
 });

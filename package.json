@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "lint": "oxlint --deny-warnings --report-unused-disable-directives .",
-    "verify": "npm run lint && npm run build --prefix backend && npm run build --prefix ui && npm test -- --randomize",
+    "verify": "npm run lint && npm run build --prefix backend && npm run build --prefix ui -- --manifest && node tests/integration/ui-bundle-budget.cjs && npm test -- --randomize",
     "typecheck": "npm run typecheck --prefix backend && npm run typecheck --prefix ui",
     "test": "jest --runInBand",
     "test:backend": "jest --runInBand --selectProjects backend",

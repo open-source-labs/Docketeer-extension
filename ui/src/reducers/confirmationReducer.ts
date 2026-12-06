@@ -106,7 +106,7 @@ async function updateInventory(target: Confirmation, dispatch: AppDispatch, stat
     reads.push(dispatch(fetchRunningContainers()).unwrap(), dispatch(fetchStoppedContainers()).unwrap());
   } else if (target.kind === 'image') {
     if (target.action === 'remove') dispatch(deleteImage(target.id));
-    else reads.push(dispatch(fetchImages('prune')).unwrap());
+    else reads.push(dispatch(fetchImages()).unwrap());
   } else if (target.kind === 'volume') {
     dispatch(removeVolume(target.id));
   } else if (target.kind === 'network') {
@@ -122,7 +122,7 @@ async function updateInventory(target: Confirmation, dispatch: AppDispatch, stat
         reads.push(dispatch(fetchStoppedContainers()).unwrap());
       }
       if (state.images.imagesList.length || state.images.inventoryRequest) {
-        reads.push(dispatch(fetchImages('prune')).unwrap());
+        reads.push(dispatch(fetchImages()).unwrap());
       }
       // System prune leaves volumes intact but may remove their stopped container members.
       if (state.volumes.inventoryRequest || state.volumes.inventory.some(volume => volume.containers.length)) {
