@@ -12,16 +12,30 @@ The preview puts Images first, with scan progress, severity tables and history. 
 
 ## Measured impact
 
-The November 28 assessment compared the published 20.0.0 stack with the candidate evaluated on that date. MB and GB below are decimal.
+Docketeer 21 uses Node 26.14.0. The December 6 refresh measures the application at public revision `ac8626b7` (private `1c62ee12`). The baseline is the published 20.0.0 stack for images and runtime, and the archived upstream rebuild for source, npm and browser assets. MB and GB use decimal units.
 
-| Measure | Earlier | Candidate | Scope |
+| Measure | Earlier | Docketeer 21 | Scope |
 |---|---:|---:|---|
 | Persistent containers | 7 | 1 | Temporary scan jobs reuse the application image. |
-| Cold AMD64 compressed layer payload | 655.05 MB | 82.84 MB | 87.35% smaller for distinct layer bodies. |
-| Fresh allocated Linux storage | 3.288 GB | 0.330 GB | 89.97% less on separate empty Linux guests using the same Engine storage model. Installed Desktop size remains unmeasured. |
-| Initial HTML-linked JavaScript, gzip | 396,259 B | 99,733 B | 74.83% smaller for entry assets. Routes load additional chunks. |
+| Cold AMD64 compressed layer payload | 655.05 MB | 82.96 MB | 87.34% smaller across distinct OCI layer bodies. |
+| Fresh allocated Linux storage | 3.285 GB | 0.333 GB | December 5 clean-guest measurement at `09a91457`. Docker Desktop installation size is unmeasured. |
+| Fresh persistent volume allocation | 48.46 MB | 0.102 MB | December 5 measurement of five legacy volumes and one candidate volume. External MongoDB is outside the baseline. |
+| Mandatory local vulnerability database | 1.123 GB | 0 B | Fresh matches use OSV over the network. Image export uses temporary storage. |
+| Direct npm package names | 51 | 17 | Distinct production and development names across workspace roots. |
+| Production npm declarations | 33 | 4 | All four remaining declarations are in the UI. |
+| Production npm lockfile entries | 295 | 8 | Package locations across locks, excluding root entries and dev-only locations. |
+| Backend production-only npm install | 24,840,894 B | 0 B | Regular files under node_modules after a clean install with dev packages omitted and scripts disabled. |
+| Application source | 12,918 lines | 10,003 lines | Complete Git trees using the established application census. |
+| Initial JavaScript, gzip-6 | 396,259 B | 79,653 B | 79.90% smaller. Entry script referenced by the HTML bootstrap. |
+| All emitted JavaScript, gzip-6 | 396,466 B | 120,163 B | 69.69% smaller. Sum across all production JS assets. |
+| Cold landing-page JavaScript, gzip-6 | 396,466 B | 87,500 B | 77.93% smaller. Standalone Chrome, legacy Containers landing page versus current Images. |
+| Cold Containers JavaScript, gzip-6 | 396,466 B | 85,375 B | 78.47% smaller. Standalone Chrome opening Containers directly. |
 
-A separate paired scan-history benchmark reduced median query time from 116.27 ms to 17.53 ms on a 32-record workload. It used the earlier scan-history implementation as its baseline.
+The separate gzip-9 application budgets measured **87,314 B for Images** (95,000 B limit) and **85,186 B for Containers** (92,000 B limit). Each method compresses individual JS assets before summing.
+
+The December 5 paired scan-history worker benchmark used the earlier Phase 5 implementation as its baseline. Across 60 timed pairs, a 32-record page took **123.49 ms → 0.56 ms** at the median and **228.52 ms → 0.84 ms** at p95. Existing fields and cursor matched. The current response also supplies coverage and failed images. These timings measure query work in the worker with synthetic data.
+
+The December 6 application passed 391 tests in 37 suites and both TypeScript checks. On December 5 the packaged UI scored 100 in all 36 standalone Lighthouse accessibility snapshots across nine addresses, two widths, and both themes. Installed Docker Desktop WebView remains a separate qualification.
 
 ## Production security review
 
