@@ -1,5 +1,3 @@
-.history { min-width: 0; background: var(--page-background); border: 1px solid #75828e; border-radius: .65rem; }
-.history summary { cursor: pointer; padding: .85rem 1rem; font-weight: 600; }
 .content { display: grid; gap: .75rem; justify-items: start; padding: 0 1rem 1rem; }
 .content ul { list-style: none; display: grid; gap: .4rem; }
 .content button { padding: .4rem .7rem; border: 1px solid #798693; border-radius: .4rem; text-align: start; }

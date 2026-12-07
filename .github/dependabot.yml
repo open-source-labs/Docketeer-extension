@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /backend
+      - /ui
+    schedule:
+      interval: monthly
+    groups:
+      npm-routine:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions-routine:
+        patterns: ["*"]
+        update-types: [minor, patch]

@@ -15,11 +15,25 @@ import InfoIcon from '../InfoIcon';
  * @description | Provides ability to pull images from DockerHub image repository, run images, and remove images
  **/
 
-const OsvHistory=React.lazy(()=>import('./OsvHistory'));
+const OsvHistory = React.lazy(() => import('./OsvHistory'));
 const CompareModal = React.lazy(() => import('./CompareModal/CompareModal'));
 const pageSize = 24;
 
 const scanDisclosure = 'Docketeer discovers components locally. Online scanning sends package names, ecosystems and versions to Google’s OSV service. Private package names may be included. Native binaries such as BusyBox and CPython can go undetected.';
+
+function SavedScanHistory() {
+  const [state, setState] = useState<'unopened' | 'open' | 'closed'>('unopened');
+  return (
+    <details className={styles.history} onToggle={event => setState(event.currentTarget.open ? 'open' : 'closed')}>
+      <summary>Saved online OSV scans</summary>
+      {state !== 'unopened' && (
+        <React.Suspense fallback={<p role="status">Loading online scan history…</p>}>
+          <OsvHistory open={state === 'open'} />
+        </React.Suspense>
+      )}
+    </details>
+  );
+}
 
 function ScanInfo() {
   const id = useId();
@@ -191,7 +205,7 @@ const Images = (): React.JSX.Element => {
       {!inventoryError && !loaded && imagesList.length === 0 && (
         <p role="status" className={styles.loadingImages}>Loading images…</p>
       )}
-      <React.Suspense fallback={null}><OsvHistory /></React.Suspense>
+      <SavedScanHistory />
 
         <React.Suspense fallback={<p role="status">Loading scan history…</p>}>
           {compareModal && <CompareModal onClose={() => setCompareModal(false)} />}
