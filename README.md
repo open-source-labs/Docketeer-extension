@@ -8,6 +8,8 @@ This modernization proposes one persistent container with Node.js 26, a direct E
 
 The [modernization report](docs/Modernization.md) summarizes the architecture, measured improvements, production security review and remaining release gates.
 
+In the final candidate comparison, cold Images controls became usable in 147 ms versus 303 ms for Docketeer 20. Cold Containers controls took 150 ms versus 292 ms (standalone Chrome medians with fixture inventory). The AMD64 production download fell from 655.05 MB to 82.96 MB of compressed layers. [Benchmark conditions and p95 results](docs/Modernization.md#measured-impact)
+
 ## Run the development application
 
 Use Docker Desktop or a local Linux Docker Engine with Compose and Buildx. From the repository root run `make browser-dev`, which selects the supported browser development configuration. Open `http://localhost:4000`. Use `make browser-logs` to find the **Browser token file** path for the current backend. In a private terminal, use the browser project's Compose service to read that file, then enter its contents in the Connect dialog. Keep the token private. It authorizes operations on the mounted Engine and rotates on restart.

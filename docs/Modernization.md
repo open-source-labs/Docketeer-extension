@@ -8,41 +8,43 @@ The React UI calls a Node.js backend that talks directly to the local Docker Eng
 
 Image scans use a temporary, network-isolated worker to discover packages. The backend sends package coordinates to Google OSV for advisory matching. This reduces permanent disk use but requires network access for fresh matches, can disclose private package names, and can miss standalone binaries. Failed scans remain visible. Saved-scan comparisons exclude incomplete image pairs when determining which findings appeared or cleared.
 
-The preview puts Images first, with scan progress, severity tables and history. Containers shows network membership and supports configurable creation from an image. Metrics shows CPU, memory, filesystem usage and container health. Its latest preview ranks observed containers by CPU or memory and opens their resource history. Snapshot comparisons highlight changed readings.
+The dashboard puts Images first, with scan progress, severity tables and history. Containers shows network membership and supports configurable creation from an image. Metrics shows CPU, memory, filesystem usage and container health. It ranks observed containers by CPU or memory and opens their resource history. Snapshot comparisons highlight changed readings.
 
 ## Measured impact
 
-The packaged runtime uses Node 26.14.0. Local verification and the application CI job use Node 26.15.0. The December 6 refresh measures the application at public revision `ac8626b7`. The later public revision `5d5a3a6e` contains documentation changes only. The baseline is the published 20.0.0 stack for images and runtime, and the archived upstream rebuild for source, npm and browser assets. MB and GB use decimal units.
+The December 9 measurements use the release candidate at public revision `845cf57f`. Both platform images were built with Node 26.15.0 and run Node 26.14.0 on Distroless. The image and Linux storage baselines come from published Docketeer 20.0.0. The source, npm and JavaScript size baselines come from the archived upstream rebuild. The page-readiness comparison below runs both versions again using the published 20.0.0 UI and the UI extracted from the final AMD64 image. MB and GB are decimal.
 
 | Measure | Earlier | Docketeer 21 | Scope |
 |---|---:|---:|---|
 | Persistent containers | 7 | 1 | Temporary scan jobs reuse the application image. |
-| Cold AMD64 compressed layer payload | 655.05 MB | 82.96 MB | 87.34% smaller across distinct OCI layer bodies. |
-| Fresh allocated Linux storage | 3.285 GB | 0.333 GB | December 5 clean-guest measurement at `09a91457`. Docker Desktop installation size is unmeasured. |
-| Fresh persistent volume allocation | 48.46 MB | 0.102 MB | December 5 measurement of five legacy volumes and one candidate volume. External MongoDB is outside the baseline. |
+| Cold AMD64 compressed layer payload | 655.05 MB | 82.96 MB | 87.34% smaller across distinct OCI layer bodies. The candidate totals 82,956,190 B on AMD64 and 80,633,665 B on ARM64. |
+| Fresh allocated Linux storage | 3.285 GB | 0.329 GB | Allocated Linux guest storage at readiness, above the empty guest. The December 5 legacy guest ran with external MongoDB unreachable. Docker Desktop installation size is unmeasured. |
+| Fresh persistent volume allocation | 48.46 MB | 0.102 MB | Five legacy volumes versus one candidate volume at readiness. External MongoDB is outside the baseline. |
 | Mandatory local vulnerability database | 1.123 GB | 0 B | Fresh matches use OSV over the network. Image export uses temporary storage. |
 | Direct npm package names | 51 | 17 | Distinct production and development names across workspace roots. |
 | Production npm declarations | 33 | 4 | All four remaining declarations are in the UI. |
 | Production npm lockfile entries | 295 | 8 | Package locations across locks, excluding root entries and dev-only locations. |
 | Backend production-only npm install | 24,840,894 B | 0 B | Regular files under node_modules after a clean install with dev packages omitted and scripts disabled. |
-| Application source | 12,918 lines | 10,003 lines | Complete Git trees using the established application census. |
-| Tests, fixtures, mocks and Jest configuration | 1,806 lines / 11 files | 6,078 lines / 68 files | Tracked physical lines in the test trees and root Jest configuration. |
-| Initial JavaScript, gzip-6 | 396,259 B | 79,653 B | 79.90% smaller. Entry script referenced by the HTML bootstrap. |
-| All emitted JavaScript, gzip-6 | 396,466 B | 120,163 B | 69.69% smaller. Sum across all production JS assets. |
-| Cold landing-page JavaScript, gzip-6 | 396,466 B | 87,500 B | 77.93% smaller. Standalone Chrome, legacy Containers landing page versus current Images. |
-| Cold Containers JavaScript, gzip-6 | 396,466 B | 85,375 B | 78.47% smaller. Standalone Chrome opening Containers directly. |
+| Application source | 12,918 lines | 10,162 lines | Complete Git trees using the established application census. |
+| Tests, fixtures, mocks and Jest configuration | 1,806 lines / 11 files | 6,262 lines / 69 files | Tracked physical lines in the test trees and root Jest configuration. |
+| Initial JavaScript, gzip-6 | 396,259 B | 79,796 B | 79.86% smaller. Entry script referenced by the HTML bootstrap. |
+| All emitted JavaScript, gzip-6 | 396,466 B | 119,086 B | 69.96% smaller. Sum across all production JS assets. |
+| Cold landing-page JavaScript, gzip-6 | 396,466 B | 89,453 B | 77.44% smaller. Standalone Chrome, legacy Containers landing page versus current Images. |
+| Cold Containers JavaScript, gzip-6 | 396,466 B | 85,679 B | 78.39% smaller. Standalone Chrome opening Containers directly. |
 
-The separate gzip-9 application budgets measured **87,314 B for Images** (95,000 B limit) and **85,186 B for Containers** (92,000 B limit). Each method compresses individual JS assets before summing.
+The separate gzip-9 application budgets measured **89,295 B for Images** (95,000 B limit) and **85,515 B for Containers** (92,000 B limit). Each method compresses individual JS assets before summing. Compared with the December 6 candidate, the final optimized UI loads 1,981 B more on Images (87,314 → 89,295 B) and 329 B more on Containers (85,186 → 85,515 B) at gzip-9. The earlier interaction measurements below show where the extra initial code shortened user waits.
 
-The December 5 paired scan-history worker benchmark at `09a91457` used the earlier Phase 5 implementation as its baseline. Across 60 timed pairs, a 32-record page took **123.49 ms → 0.56 ms** at the median and **228.52 ms → 0.84 ms** at p95. Existing fields and cursor matched. The current response also supplies coverage and failed images. These timings measure query work in the worker with synthetic data. The database worker source matches the current candidate. The timings and clean-guest storage figures are dated measurements.
+A 32-record scan-history query in the SQLite worker took **107.25 → 0.45 ms** at the median and **129.42 → 0.72 ms** at p95. Three runs compared the earlier Phase 5 worker with the worker from the final AMD64 image, for 60 timed pairs using synthetic data. The harness verified the original fields and cursor plus the candidate’s coverage and failed-image fields.
 
-The December 6 verification run passed 391 tests in 37 suites and both TypeScript checks. The matching packaged UI scored 100/100 in all 36 standalone Lighthouse accessibility snapshots across nine addresses, phone and desktop widths, and both themes. Installed Docker Desktop WebView qualification remains open.
+Verification on Node 26.15.0 passed all 400 tests across 38 suites, both TypeScript checks and both gzip-9 budgets. The final packaged UI scored 100/100 on all 36 standalone Lighthouse accessibility snapshots across nine routes, two widths and two themes. All 32 open-dialog axe checks passed. The AMD64 candidate installed and its service started. A locked host screen prevented repeating the WebView interaction check on this build. The preceding installed AMD64 smoke test displayed Engine inventory and saved and reopened a monitoring snapshot. Native ARM64 Desktop qualification remains open.
+
+The feature comparisons below retain the original measurements from each optimization. Their baselines are identified separately because several experiments used intermediate builds or tested prototypes. The final release-to-release page measurements appear under [idle memory, page readiness and scanning](#idle-memory-page-readiness-and-scanning).
 
 ### Route readiness and image result dialogs
 
 Images, Containers, Metrics and Volumes keep separate JavaScript chunks and render when their import resolves. Metrics includes its history chart in its route chunk. In the earlier standalone Chrome comparison, cached median time to usable controls fell from 340 to 55 ms on Images and from 334 to 50 ms on Containers. Cached Metrics chart readiness fell from 350–355 to 67–68 ms. In the installed Docker Desktop WebView, the optimized Metrics chart and range control appeared in 75 ms after one navigation from Images and a median of 136 ms over ten direct reloads with fixture data.
 
-The follow-up compared the previous build with the Volumes and image dialog changes in standalone desktop Chrome. Each cell gives median / p95 milliseconds across 20 visits after two warm-up pairs. Each cold visit used a fresh context. Repeat visits reopened the page via about:blank with cached assets. Variant order alternated by round. The fixture returned immediately. The unchanged Configuration download link served as a control.
+The follow-up compared the previous build with the Volumes and image dialog changes in standalone desktop Chrome. Each cell gives median / p95 milliseconds across 20 visits after two warm-up pairs. Each cold visit used a fresh context. Repeat visits reopened the page via about:blank with cached assets. Variant order alternated by round. The fixture returned immediately. Configuration served as the control in this experiment. Its own route update is measured below.
 
 | Milestone | Cold before | Cold after | Repeat before | Repeat after |
 |---|---:|---:|---:|---:|
@@ -69,6 +71,8 @@ Configuration, Snapshots, Logs and Network now use the same loader as the other 
 | First Remove click to Close focused in the modal | 310 / 323 | 92 / 143 | 310 / 311 | 27 / 36 |
 
 Cells are median / p95 in milliseconds (20 visits, p95 is the 19th ordered sample). Two warm-up pairs were discarded. Build order alternated each round. Each pair used a fresh browser context followed by a repeat navigation via about:blank. JavaScript transferred on every cold visit and was cached on every repeat. For all 80 timed Remove prompts, Escape dismissed the modal, focus returned to the same Remove button, and the fixture received zero write requests. These timings cover standalone Chrome with synthetic inventory; installed Desktop and real Engine latency were outside this run.
+
+A follow-up on the installed Desktop WebView measured 60 foreground full reloads and 60 in-app revisits per data source. With real Engine rows, Network took 104 / 152 ms on reload and 49 / 69 ms on revisit (median / p95). With fixture rows it took 71 / 111 ms and 15 / 23 ms respectively. The 402 ms cached Chrome p95 above did not recur in those Desktop samples.
 
 ### Saved online scan history
 
@@ -186,22 +190,20 @@ Two production builds used synthetic completed scans of 24, 500 and 2,000 findin
 
 ### Idle memory, page readiness and scanning
 
-On December 7 the seven Docketeer 20 services used **767.44 MB** at idle and the one Docketeer 21 service used **27.07 MB**, a **96.5% reduction in this AMD64 Linux deployment**. Each stack ran in its own fresh two-vCPU, 4 GiB guest. Figures are medians of 16 service working-set samples taken five seconds apart. The legacy app connected to MongoDB; including that separate database brought its median to 861.97 MB. The legacy app ran ARM64 executables under emulation, while the candidate ran natively. These figures compare the deployed service stacks. Native ARM64 and installed Desktop memory remain unmeasured.
+The final candidate used **27.66 MB** of median idle service memory, compared with **767.44 MB** for the seven Docketeer 20 services (96.4% lower). The December 9 candidate run and the December 7 connected legacy run each used a fresh two-vCPU, 4 GiB AMD64 Linux guest, Engine 29.1.3 and 16 working-set samples five seconds apart. Including the separate MongoDB fixture raised the legacy median to 861.97 MB. The legacy backend used emulated ARM64 executables. These figures describe the deployed stacks in that environment.
 
-The December 5 run with MongoDB unreachable measured 669.11 MB → 31.67 MB (95.27%). Its percentage should be quoted only with that run's conditions.
-
-On December 7 we compared the published Docketeer 20.0.0 UI with the Docketeer 21 candidate at public revision `ac8626b7`. In standalone desktop Chrome we timed navigation until three fixture inventory items and their corresponding action controls were available. Cold visits used an empty browser cache. Repeat visits reopened the same page with its assets cached. Each cell summarizes 20 visits. The fixture supplied inventory immediately and held scan work pending. These are frontend readiness times. Real Engine latency, the legacy database update on Images, scan completion and installed Desktop startup are outside this measurement.
+Standalone Chrome loaded the published Docketeer 20 UI and the final packaged Docketeer 21 UI against the same three-item fixture. Timing stopped when all three item names and their enabled action controls appeared. Each build had two discarded warm-up rounds, then 20 cold and 20 cached visits per page. Build and page order alternated. Fresh browser contexts supplied cold visits. Repeat visits reopened the page with cached assets. The fixture returned inventory immediately and held scan work pending.
 
 | Page and visit | Docketeer 20 median / p95 | Docketeer 21 median / p95 | Change in median / p95 |
 |---|---:|---:|---:|
-| Images, cold | 395 / 680 ms | 433 / 490 ms | +9.7% / -27.9% |
-| Images, repeat | 182 / 431 ms | 345 / 366 ms | +89.5% / -15.1% |
-| Containers, cold | 415 / 683 ms | 426 / 541 ms | +2.6% / -20.8% |
-| Containers, repeat | 200 / 424 ms | 346 / 363 ms | +73.0% / -14.3% |
+| Images, cold | 303 / 510 ms | 147 / 230 ms | -51.3% / -54.9% |
+| Images, repeat | 130 / 478 ms | 73 / 188 ms | -43.8% / -60.7% |
+| Containers, cold | 292 / 559 ms | 150 / 264 ms | -48.7% / -52.8% |
+| Containers, repeat | 222 / 337 ms | 58 / 90 ms | -73.7% / -73.2% |
 
-Median readiness was slower on both candidate pages; p95 was lower in all four cases. The decrease in downloaded JavaScript is the stronger portfolio claim.
+Both median and p95 readiness improved for both pages in this comparison. These timings cover frontend navigation and controls. Engine latency and Docker Desktop startup are outside the measurement.
 
-**Scan completion.** With normal public advisory access, Docketeer 20.0.0's bundled Grype 0.91.0 failed to activate a fresh database after 289.09 seconds. This prevented a valid first-scan or repeat-scan comparison with current advisories. Across three trials of the same two public images, Docketeer 21 returned both results in a median **5.56 seconds on first requests** and **2.60 seconds on immediate repeats** (sequential request times summed). Alpine had complete coverage of the discovered supported versions and its repeated result came from cache. Memcached had one skipped package coordinate and returned partial coverage on every request. A scan-speed improvement over Docketeer 20 has not been established.
+**Scan completion.** On December 9, Docketeer 20.0.0’s bundled Grype 0.91.0 failed to refresh its expired database after 255.48 seconds. This prevented a valid first-scan or repeat-scan comparison with current advisories. Across three December 9 trials of the same Alpine and Memcached images, the final candidate returned both results in a median **3.45 seconds on first requests** and **1.41 seconds on immediate repeats** (sequential request times summed). Alpine had complete coverage of the discovered supported versions and its repeated result came from cache. Memcached had one skipped package coordinate and returned partial coverage on every request. A scan-speed improvement over Docketeer 20 has not been established.
 
 ## Production security review
 
@@ -223,7 +225,7 @@ The native-dialog revision removed Material UI and Emotion. Create container, Fi
 | Cold Images JavaScript, gzip level 9 | 110,304 B | 110,262 B | 42 B |
 | Cold Containers JavaScript, gzip level 9 | 142,879 B | 106,949 B | 35,930 B |
 
-Retained packages kept their locked versions. The revision passed 366 tests across 35 suites and both TypeScript checks. Standalone Chrome scored 100 in all 36 Lighthouse accessibility checks. Separate axe checks found no WCAG A/AA violations in 32 open-dialog cases. The installed Docker Desktop fixture served scan history successfully. Interactive checks in its WebView remain pending.
+Retained packages kept their locked versions. The revision passed 366 tests across 35 suites and both TypeScript checks. Standalone Chrome scored 100 in all 36 Lighthouse accessibility checks. Separate axe checks found no WCAG A/AA violations in 32 open-dialog cases. The installed Docker Desktop fixture served scan history successfully. That fixture did not exercise the open dialogs in the installed WebView.
 
 ## SVG charts
 
