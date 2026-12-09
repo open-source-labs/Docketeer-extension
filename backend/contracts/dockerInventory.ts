@@ -8,6 +8,7 @@ const optionalStrings = (row: Record<string, unknown>, fields: readonly string[]
 // Running inventory returns structured memberships, labels and ports. The other lists use display strings.
 export function isContainer(row: unknown): row is ContainerPS {
   return isRecord(row) && identity(row.ID) && identity(row.Names) &&
+    (row.statsId === undefined || (typeof row.statsId === 'string' && /^[a-f0-9]{64}$/.test(row.statsId) && row.statsId.startsWith(String(row.ID)))) &&
     optionalStrings(row, ['Command', 'CreatedAt', 'Image', 'LocalVolumes', 'Mounts', 'RunningFor', 'Size', 'State', 'Status']) &&
     ['Networks', 'Labels', 'Ports'].every(key => {
       const value = row[key];

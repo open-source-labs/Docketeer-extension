@@ -73,11 +73,11 @@ LABEL org.opencontainers.image.title="Docketeer" \
   com.docker.desktop.extension.api.version="0.3.0" \
   com.docker.desktop.extension.icon="https://i.ibb.co/VqkYZPy/docketeer-logo-light.png" \
   com.docker.extension.screenshots='[{"alt":"Containers","url":"https://i.ibb.co/jHL5ZSx/docketeer-containers-page.png"}]' \
-  com.docker.extension.detailed-description="<p>Manage local Docker resources, inspect logs, chart resource history and query OSV for vulnerabilities in discovered packages.</p>" \
+  com.docker.extension.detailed-description="<p><strong>Docketeer 21 starts with empty history. Before clicking Update, back up anything you want to keep.</strong></p><p>Manage local Docker resources, inspect logs, chart resource history and query OSV for vulnerabilities in discovered packages.</p>" \
   com.docker.extension.publisher-url="https://docketeer.io/" \
   com.docker.extension.additional-urls='[{"title":"Extension-Github","url":"https://github.com/open-source-labs/docketeer-extension"},{"title":"Email","url":"mailto:docketeerxii@gmail.com"},{"title":"LinkedIn","url":"https://www.linkedin.com/company/docketeer/"}]' \
   com.docker.extension.categories="utility-tools" \
-  com.docker.extension.changelog="Fresh installations use one local service, SQLite history, native resource charts and package-scoped OSV scans. Preserve your existing legacy installation and its data separately."
+  com.docker.extension.changelog="Docketeer 21 starts with empty history. Before clicking Update, back up anything you want to keep. This release uses one local service, SQLite history, native resource charts and package-scoped OSV scans."
 
 ENV HOME=/root PATH=/nodejs/bin:/usr/local/bin:/usr/bin:/bin
 COPY metadata.json docketeer.svg /

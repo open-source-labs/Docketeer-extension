@@ -39,10 +39,10 @@ const ContainersCard = ({ containerList, status, hiddenMetrics }: ListProps): Re
     return () => observer.disconnect();
   }, [ids, total, canObserve]);
   const observed = new Set(inView);
-  const selected = canObserve ? mounted.filter(c => observed.has(c.ID)).map(c => c.ID).join(',') : ids;
+  const selected = mounted.filter(c => !canObserve || observed.has(c.ID)).map(c => c.statsId ?? c.ID).join(',');
   const samples = useContainerStats(status === 'running' ? selected : '');
   return <div ref={holder} className={styles.cardGroup}>{mounted.map(container => (
-    <RunningContainer container={container} metrics={samples.get(container.ID)} key={container.ID}
+    <RunningContainer container={container} metrics={samples.get(container.statsId ?? container.ID)} key={container.ID}
       status={status} hiddenMetrics={hiddenMetrics} />
   ))}</div>;
 };

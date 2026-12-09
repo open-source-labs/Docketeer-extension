@@ -20,9 +20,13 @@ Note: Any contributions you make will be under the MIT Software License and your
 
 We use GitHub issues to track public bugs. Please ensure your description is clear and has sufficient instructions to be able to reproduce the issue.
 
+## Architecture decision records
+
+Write a short architecture decision record (ADR) in `docs/adr/` when a choice is costly to reverse or has lasting consequences for users or maintainers. Storage migrations and changes to supported Docker environments are good examples. Record the problem, the alternatives considered, why the project chose this approach, and the tradeoffs a future maintainer should know. Link to existing evidence when it informed the decision.
+
 ## Verification
 
-Use Node 26.14.0 LTS (`nvm use`) and the lockfile-installed TypeScript 7.0.2 in each application package. After installing all three locks, run `npm run typecheck` from the root to check the backend and UI without emitting files. Each production build also checks its entire project. See the [verification guide](docs/Testing.md) for current commands and qualification boundaries.
+Use Node 26.15.0 LTS (`nvm use`) and the lockfile-installed TypeScript 7.0.2 in each application package. After installing all three locks, run `npm run typecheck` from the root to check the backend and UI without emitting files. Each production build also checks its entire project. See the [verification guide](docs/Testing.md) for current commands and qualification boundaries.
 
 ## Coding Style
 

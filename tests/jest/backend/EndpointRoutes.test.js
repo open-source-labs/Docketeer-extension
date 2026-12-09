@@ -277,6 +277,6 @@ test('running and stopped lists retain their distinct field formats', async () =
   engineRequest.mockResolvedValue(json([row]));
   const running = await request('GET', '/api/docker/container/running');
   const stopped = await request('GET', '/api/docker/container/stopped');
-  expect(JSON.parse(running.text)[0]).toMatchObject({ Networks: ['one,two', 'three'], Ports: [], Labels: ['app=api,worker'] });
+  expect(JSON.parse(running.text)[0]).toMatchObject({ ID: row.Id.slice(0, 12), statsId: row.Id, Networks: ['one,two', 'three'], Ports: [], Labels: ['app=api,worker'] });
   expect(JSON.parse(stopped.text)[0]).toMatchObject({ Networks: 'one,two,three', Ports: '', Labels: 'app=api,worker' });
 });

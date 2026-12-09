@@ -24,6 +24,12 @@ function cpuCounters(raw: unknown) {
     cores: counter(cpu.online_cpus) ?? (Array.isArray(usage.percpu_usage) ? BigInt(usage.percpu_usage.length) : null) };
 }
 
+function cpuDelta(cpu: ReturnType<typeof cpuCounters>, prev?: ReturnType<typeof cpuCounters>) {
+  return prev && cpu.cores && cpu.cores === prev.cores && cpu.total !== null && prev.total !== null &&
+    cpu.system !== null && prev.system !== null && cpu.total >= prev.total && cpu.system > prev.system
+    ? 100 * Number(cpu.cores) * Number(cpu.total-prev.total)/Number(cpu.system-prev.system) : null;
+}
+
 function nanos(value: unknown) {
   if (typeof value !== 'string') return null;
   const parts = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2})$/.exec(value);
@@ -132,9 +138,7 @@ export function historyFrame(bytes: Buffer, id: string, started: string, last?: 
   const elapsed = last && last.started === started && time > last.time && time-last.time <= 90_000 ? time-last.time : 0;
   const prev = elapsed ? last?.cpu : undefined;
   const numeric = (n: string | null) => n !== null && Number.isSafeInteger(Number(n)) ? Number(n) : null;
-  const cpuPercent = prev && cpu.cores && cpu.cores === prev.cores && cpu.total !== null && prev.total !== null &&
-    cpu.system !== null && prev.system !== null && cpu.total >= prev.total && cpu.system > prev.system
-    ? 100 * Number(cpu.cores) * Number(cpu.total-prev.total)/Number(cpu.system-prev.system) : null;
+  const cpuPercent = cpuDelta(cpu, prev);
   const memoryFields = object(object(raw.memory_stats).stats);
   const exact = (value:unknown) => {
     const n=counter(value);
@@ -167,8 +171,28 @@ function collect<T>(owner: CommandLifetime, selector: string, once: boolean, con
   });
 }
 
+// Keep only recent CPU baselines. The first sample can already display memory and I/O.
+const liveFrames = new Map<string, Pick<CounterFrame, 'time' | 'started' | 'cpu'>>();
+
 export function readSample(owner: CommandLifetime, selector: string) {
-  return collect(owner, selector, false, projectSample);
+  if (!/^[a-f0-9]{64}$/.test(selector)) return collect(owner, selector, false, projectSample);
+  return collect(owner, selector, true, (bytes, id, started) => {
+    const raw = decode(bytes, id, true);
+    const sample = project(raw, id, started);
+    if (!sample) return null;
+    const time = Date.parse(sample.time);
+    const cpu = cpuCounters(raw.cpu_stats);
+    const previous = liveFrames.get(id);
+    if (previous?.started === started && time > previous.time && time - previous.time <= 15_000) {
+      sample.cpuPercent = cpuDelta(cpu, previous.cpu);
+    }
+    if (!previous || time > previous.time) {
+      liveFrames.delete(id);
+      liveFrames.set(id, { time, started, cpu });
+      if (liveFrames.size > 256) liveFrames.delete(liveFrames.keys().next().value!);
+    }
+    return sample;
+  });
 }
 
 export function readHistoryFrame(owner: CommandLifetime, id: string, last?: CounterFrame) {

@@ -6,6 +6,7 @@ type Top3Obj = Partial<Record<SeverityKey, [string, number][]>>;
 export type EverythingObj = Record<SeverityKey, ScanFinding[]>;
 
 export interface ContainerPS {
+  statsId?: string;
   ID: string;
   Command?: string;
   CreatedAt?: string;

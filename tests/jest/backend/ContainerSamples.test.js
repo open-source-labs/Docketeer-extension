@@ -32,3 +32,30 @@ test('counter intervals cannot cross an execution boundary, stale interval or cl
   expect(projectSample(bytes(row), id, started).cpuPercent).toBeNull();
   expect(() => projectSample(bytes(row), 'b'.repeat(64), started)).toThrow('identity');
 });
+
+test('one-shot live reads show memory immediately and use CPU counters from the same execution', async () => {
+  const engine = require('../../../backend/controllers/docker/engine');
+  const { readSample } = require('../../../backend/controllers/docker/containerSample');
+  const session = jest.spyOn(engine, 'engineSession');
+  const source = 'b'.repeat(64);
+  let execution = started;
+  const row = raw();
+  delete row.id;
+  delete row.precpu_stats;
+  const request = jest.fn(async (_method, path) => {
+    if (path === '/containers/' + source + '/stats?stream=false&one-shot=true') return bytes(row);
+    if (path === '/containers/' + source + '/json') return bytes({ Id: source, State: { Running: true, StartedAt: execution } });
+    throw new Error('unexpected Engine request');
+  });
+  session.mockImplementation((_owner, _timeout, _version, action) => action({ request }));
+  try {
+    expect(await readSample({}, source)).toMatchObject({ id: source, workingSet: '800', cpuPercent: null });
+    row.read = '2026-11-01T06:00:02Z';
+    row.cpu_stats.cpu_usage.total_usage += 1;
+    row.cpu_stats.system_cpu_usage = '90071992547409941';
+    expect((await readSample({}, source)).cpuPercent).toBe(20);
+    execution = row.read;
+    row.read = '2026-11-01T06:00:03Z';
+    expect((await readSample({}, source)).cpuPercent).toBeNull();
+  } finally { session.mockRestore(); }
+});

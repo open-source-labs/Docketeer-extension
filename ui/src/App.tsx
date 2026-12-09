@@ -1,15 +1,16 @@
-import { lazy, useEffect } from 'react';
+import { useEffect } from 'react';
+import { loadComponent } from './loadComponent';
 import { CurrentPath, navigate, useHashPath } from './navigation';
 import SharedLayout from './components/SharedLayout/SharedLayout';
 
-const Containers = lazy(() => import('./components/Containers/Containers'));
-const VolumeHistory = lazy(() => import('./components/VolumeHistory/VolumeHistory'));
-const Metrics = lazy(() => import('./components/Metrics/Metrics'));
-const Snapshots = lazy(() => import('./components/Snapshots/Snapshots'));
-const ProcessLogs = lazy(() => import('./components/ProcessLogs/ProcessLogs'));
-const Images = lazy(() => import('./components/Images/Images'));
-const Network = lazy(() => import('./components/Network/Network'));
-const Configuration = lazy(() => import('./components/Configuration/Configuration'));
+const Containers = loadComponent(() => import('./components/Containers/Containers'));
+const VolumeHistory = loadComponent(() => import('./components/VolumeHistory/VolumeHistory'));
+const Metrics = loadComponent(() => import('./components/Metrics/Metrics'));
+const Snapshots = loadComponent(() => import('./components/Snapshots/Snapshots'));
+const ProcessLogs = loadComponent(() => import('./components/ProcessLogs/ProcessLogs'));
+const Images = loadComponent(() => import('./components/Images/Images'));
+const Network = loadComponent(() => import('./components/Network/Network'));
+const Configuration = loadComponent(() => import('./components/Configuration/Configuration'));
 
 const pages: Record<string, React.ReactElement> = {
   '/containers': <Containers />,

@@ -1,4 +1,5 @@
-import React, { lazy, Suspense, useEffect, useState, useRef } from 'react';
+import { loadComponent } from '../../loadComponent';
+import React, { useEffect, useState, useRef } from 'react';
 import { CurrentPath, NavLink } from '../../navigation';
 import { useActions, useAppSelector } from '../../state/hooks';
 
@@ -12,7 +13,7 @@ import MenuIcon from '../../../assets/menu_icon_36dp.svg';
 const motionKey = 'docketeer.animateStarfield';
 
 
-const Alert = lazy(() => import('../Alert/Alert'));
+const Alert = loadComponent(() => import('../Alert/Alert'), 'Loading message…');
 
 function SharedLayout({ children }: React.PropsWithChildren): React.JSX.Element {
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -134,8 +135,8 @@ function SharedLayout({ children }: React.PropsWithChildren): React.JSX.Element 
         </div>
       </nav>
       <div className={styles.navMargin}></div>
-      {hasAlert && <Suspense fallback={<p role="status">Loading message…</p>}><Alert /></Suspense>}
-      <Suspense fallback={<p role="status">Loading page…</p>}>{children}</Suspense>
+      {hasAlert && <Alert />}
+      {children}
     </div>
   );
 }

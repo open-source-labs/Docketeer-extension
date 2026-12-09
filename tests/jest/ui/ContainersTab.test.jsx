@@ -1,4 +1,5 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
+import { useContainerStats } from '../../../ui/src/components/Containers/useContainerStats';
 import Containers from '../../../ui/src/components/Containers/Containers';
 import { ContainerService } from '../../../ui/src/models/docker/ContainerService';
 import { NetworkService } from '../../../ui/src/models/docker/NetworkService';
@@ -118,6 +119,95 @@ test('the network dialog discards a closed session response, handles failure and
   expect(request).toHaveBeenCalledTimes(3);
 });
 
+test('a viewport change retains only overlapping readings until their next sample settles', async () => {
+  const refresh = Promise.withResolvers();
+  const sample = { cpuPercent: 3, workingSet: null, limit: null, rx: null, tx: null, readBytes: null, writeBytes: null };
+  ContainerService.sample.mockResolvedValueOnce(sample).mockResolvedValueOnce(sample)
+    .mockImplementation(id => id === 'b' ? refresh.promise : Promise.resolve({ ...sample, cpuPercent: 4 }));
+  const { result, rerender } = renderHook(({ ids }) => useContainerStats(ids), { initialProps: { ids: 'a,b' } });
+  await waitFor(() => expect(result.current.size).toBe(2));
+  rerender({ ids: 'b,c' });
+  expect([...result.current.keys()]).toEqual(['b']);
+  expect(result.current.get('b').CPUPerc).toBe('3.00%');
+  await act(async () => refresh.reject(new Error('sample failed')));
+  expect([...result.current.keys()]).toEqual(['c']);
+  expect(result.current.get('c').CPUPerc).toBe('4.00%');
+});
+
+test('a newly visible card joins the first batch and every retained card still refreshes', async () => {
+  const sample = { cpuPercent: 3 };
+  ContainerService.sample.mockResolvedValue(sample);
+  const { result, rerender } = renderHook(({ ids }) => useContainerStats(ids), { initialProps: { ids: 'a,b,c' } });
+  await waitFor(() => expect(result.current.size).toBe(3));
+  const firstBatch = Promise.withResolvers();
+  ContainerService.sample.mockClear().mockReturnValueOnce(firstBatch.promise).mockResolvedValue({ cpuPercent: 4 });
+  rerender({ ids: 'a,b,c,d' });
+  expect(ContainerService.sample.mock.calls.map(([id]) => id)).toEqual(['d', 'a', 'b']);
+  await act(async () => firstBatch.resolve({ cpuPercent: 4 }));
+  expect(ContainerService.sample.mock.calls.map(([id]) => id)).toEqual(['d', 'a', 'b', 'c']);
+  expect([...result.current.values()].map(value => value.CPUPerc)).toEqual(Array(4).fill('4.00%'));
+});
+
+test('scrolling preserves a pending visible read and ignores an old response after re-entry', async () => {
+  const requests = [];
+  ContainerService.sample.mockImplementation((id, signal) => {
+    const pending = Promise.withResolvers();
+    requests.push({ id, signal, ...pending });
+    return pending.promise;
+  });
+  const { result, rerender } = renderHook(({ ids }) => useContainerStats(ids), { initialProps: { ids: 'a,b,c,d' } });
+  rerender({ ids: 'b,c,d,e' });
+  expect(requests.map(r => [r.id, r.signal.aborted])).toEqual([
+    ['a', true], ['b', false], ['c', false], ['d', false],
+  ]);
+  await act(async () => requests[1].resolve({ cpuPercent: 2 }));
+  expect(result.current.get('b').CPUPerc).toBe('2.00%');
+  expect(requests.map(r => r.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+  rerender({ ids: 'a,b' });
+  await act(async () => requests.at(-1).resolve({ cpuPercent: 4 }));
+  await act(async () => requests[0].resolve({ cpuPercent: 1 }));
+  expect(result.current.get('a').CPUPerc).toBe('4.00%');
+});
+
+test('one-shot polling gets the first CPU delta promptly and then spaces steady reads', async () => {
+  jest.useFakeTimers();
+  const id = 'a'.repeat(64);
+  const sample = ContainerService.sample.mockResolvedValueOnce({ cpuPercent: null }).mockResolvedValue({ cpuPercent: 4 });
+  const { unmount } = renderHook(() => useContainerStats(id));
+  try {
+    await act(async () => {});
+    await act(async () => jest.advanceTimersByTimeAsync(1000));
+    expect(sample).toHaveBeenCalledTimes(2);
+    await act(async () => jest.advanceTimersByTimeAsync(2999));
+    expect(sample).toHaveBeenCalledTimes(2);
+    await act(async () => jest.advanceTimersByTimeAsync(1));
+    expect(sample).toHaveBeenCalledTimes(3);
+  } finally {
+    unmount();
+    jest.useRealTimers();
+  }
+});
+
+test('backgrounding clears a retained reading and ignores a late sample until foregrounded', async () => {
+  const pending = Promise.withResolvers();
+  const sample = { cpuPercent: 3, workingSet: null, limit: null, rx: null, tx: null, readBytes: null, writeBytes: null };
+  ContainerService.sample.mockResolvedValueOnce(sample).mockReturnValueOnce(pending.promise)
+    .mockResolvedValueOnce(sample).mockResolvedValue({ ...sample, cpuPercent: 4 });
+  const hidden = jest.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+  const { result, rerender } = renderHook(({ ids }) => useContainerStats(ids), { initialProps: { ids: 'a' } });
+  await waitFor(() => expect(result.current.has('a')).toBe(true));
+  rerender({ ids: 'a,b' });
+  expect(result.current.has('a')).toBe(true);
+  hidden.mockReturnValue(true);
+  fireEvent(document, new Event('visibilitychange'));
+  expect(result.current.size).toBe(0);
+  await act(async () => pending.resolve(sample));
+  expect(result.current.size).toBe(0);
+  hidden.mockReturnValue(false);
+  fireEvent(document, new Event('visibilitychange'));
+  await waitFor(() => expect(result.current.get('a')?.CPUPerc).toBe('4.00%'));
+});
+
 test('hidden and unmounted Desktop views cancel exactly their pending guest reads', async () => {
   const pending = [];
   const request = desktopRequest(({ url }) => {
@@ -146,7 +236,7 @@ test('hidden and unmounted Desktop views cancel exactly their pending guest read
   await act(async () => { for (const task of pending) task.resolve(null); });
 });
 
-test('only running cards in view request measurements and the SDK rejects a different identity', async () => {
+test.each([false, true])('visible cards use their statistics identity when available (%s)', async fullId => {
   const short = '0123456789ab', id = short.padEnd(64, '0');
   const record = { id, cpuPercent: 7.83, started: '2026-11-01T05:00:00Z', time: '2026-11-01T06:00:00Z',
     memory: '4096', workingSet: '2048', limit: '8192', rx: '0', tx: '1', pids: '2', readBytes: null, writeBytes: null };
@@ -159,13 +249,13 @@ test('only running cards in view request measurements and the SDK rejects a diff
     disconnect() {}
   };
   try {
-    renderDocketeer(<Containers />, { containers: { runningList: [{ ...running, ID: short }], stoppedList: [stopped] } });
+    renderDocketeer(<Containers />, { containers: { runningList: [{ ...running, ID: short, ...(fullId && { statsId: id }) }], stoppedList: [stopped] } });
     expect(request).not.toHaveBeenCalled();
     act(() => { for (const o of observers) o.send(o.targets.map(target => ({ target, isIntersecting: true }))); });
     await screen.findByText('7.83%');
     expect(screen.getByText('2KiB / 8KiB')).toBeTruthy();
     expect(screen.getByText('0B / 1B')).toBeTruthy();
-    expect(request.mock.calls.map(([r]) => r.data.id)).toEqual([short]);
+    expect(request.mock.calls.map(([r]) => r.data.id)).toEqual([fullId ? id : short]);
     await expect(ContainerService.sample('f'.repeat(12), new AbortController().signal)).rejects.toThrow('Invalid container statistics');
   } finally { delete globalThis.IntersectionObserver; }
 });

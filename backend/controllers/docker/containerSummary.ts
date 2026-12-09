@@ -57,6 +57,7 @@ export function containerSummary(row: Record<string, unknown>, running: boolean,
   const networks = Object.keys(object(object(row.NetworkSettings ?? {}).Networks ?? {}));
   const ports = publishedPorts(row.Ports);
   return {
+    ...(running && { statsId: string(row.Id) }),
     ID: shortId(row.Id), Names: name, Status: status, State: string(row.State),
     Command: JSON.stringify(shorten(string(row.Command), 20)),
     Image: image === imageId ? imageId.replace(/^sha256:/, '').slice(0, 12) :

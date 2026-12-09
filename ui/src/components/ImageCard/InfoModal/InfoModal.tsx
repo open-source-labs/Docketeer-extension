@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { severityPalette } from '../../../models/scans/severityPalette';
 import styles from './InfoModal.module.css';
 import { severityGroups } from '../../../../../backend/contracts/scan';
@@ -22,6 +22,8 @@ export function ScanSourceLink({ source, label }: { source?: string; label?: str
     }}>{label}</a>;
 }
 
+const pageSize = 100;
+
 interface ModalProps {
   image: ImageType;
   severity: keyof EverythingObj;
@@ -30,6 +32,15 @@ interface ModalProps {
 export default function InfoModal({ image, severity }: ModalProps) {
   const [selectedLevel, setSelectedLevel] = useState(severity);
   const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(pageSize);
+  const body = useRef<HTMLTableSectionElement>(null);
+  const firstAdded = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (firstAdded.current !== null) {
+      body.current?.rows[firstAdded.current]?.focus();
+      firstAdded.current = null;
+    }
+  }, [limit]);
   const searchable = Object.values(image.Everything ?? {}).reduce((total, rows) => total + rows.length, 0) > 20;
   const term = searchable ? query.trim().toLowerCase() : '';
   const findings = term ? Object.values(image.Everything ?? {}).flat().filter(item =>
@@ -41,18 +52,18 @@ export default function InfoModal({ image, severity }: ModalProps) {
         {severityGroups.map(([label, level]) =>
           <button key={level} type="button" aria-pressed={!term && selectedLevel === level}
             style={{ '--severity': severityPalette[label] } as CSSProperties}
-            onClick={() => { setQuery(''); setSelectedLevel(level); }}>
+            onClick={() => { setQuery(''); setSelectedLevel(level); setLimit(pageSize); }}>
             <span>{label}</span><strong>{image.Vulnerabilities?.[label] ?? 0}</strong>
           </button>)}
       </div>
       {searchable && <input type="search" className={styles.search} aria-label="Search all severities by package or advisory ID"
-        placeholder="Search by package or advisory ID" value={query} onChange={event => setQuery(event.target.value)} />}
+        placeholder="Search by package or advisory ID" value={query} onChange={event => { setQuery(event.target.value); setLimit(pageSize); }} />}
       <div key={selectedLevel} className={styles.tableContainer}>
         <table className={styles.table} aria-label={term ? 'Matching vulnerability findings' : selectedLevel + ' vulnerability findings'}>
           <thead><tr><th scope="col">Affected package</th><th scope="col">Advisory ID</th></tr></thead>
-          <tbody>
-            {findings.map((item, index) =>
-              <tr key={index}>
+          <tbody ref={body}>
+            {findings.slice(0, limit).map((item, index) =>
+              <tr key={index} tabIndex={index > 0 && index % pageSize === 0 ? -1 : undefined}>
                 <td>
                   <strong className={styles.package}>{item.Package}</strong>
                   <span className={styles.metadata}>{term && <>{item.Severity} · </>}{item.Ecosystem ?? 'Unknown ecosystem'}
@@ -65,6 +76,10 @@ export default function InfoModal({ image, severity }: ModalProps) {
             {!findings.length && <tr><td colSpan={2} className={styles.empty}>{term ? 'No matching findings.' : 'No ' + selectedLevel + ' severity findings.'}</td></tr>}
           </tbody>
         </table>
+        {findings.length > limit && <button type="button" onClick={() => {
+          firstAdded.current = limit;
+          setLimit(limit + pageSize);
+        }}>Show more findings ({limit} of {findings.length} shown)</button>}
       </div>
     </>
   );

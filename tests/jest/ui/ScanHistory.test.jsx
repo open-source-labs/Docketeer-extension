@@ -132,3 +132,29 @@ test('a missing scan breaks the plotted line and a measured zero remains a point
   fireEvent.click(screen.getByRole('button', {name:'web:v1'}));
   expect(screen.getByRole('button', {name:'web:v1'}).getAttribute('aria-pressed')).toBe('false');
 });
+
+test('a superseded comparison cannot replace the latest pair or its cached indexes', async () => {
+  const ScanComparison = require('../../../ui/src/components/Images/CompareModal/ScanComparison').default;
+  const scans = ['c', 'd', 'a', 'b'].map(id => ({ id: 'record:' + id, timeStamp: id }));
+  const record = id => ({ kind: 'vulnerability.osv.v1', imagesList: [], failedImages: [{ ID: id }] });
+  const pending = Promise.withResolvers();
+  const reads = [];
+  desktopRequest(({ url }) => {
+    const id = url.split('/').pop();
+    reads.push(id);
+    return id === 'c' && reads.length === 3 ? pending.promise : Promise.resolve(record(id));
+  });
+  render(<ScanComparison history={scans} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Compare saved findings' }));
+  expect(await screen.findByText('b · Scan failed')).toBeTruthy();
+  const [from, to] = screen.getAllByRole('combobox');
+  fireEvent.change(to, { target: { value: 'record:c' } });
+  fireEvent.change(from, { target: { value: 'record:d' } });
+  expect(await screen.findByText('d · Scan failed')).toBeTruthy();
+  await act(async () => pending.resolve(record('stale')));
+  expect(screen.queryByText('stale · Scan failed')).toBeNull();
+  expect(screen.getByText('c · Scan failed')).toBeTruthy();
+  fireEvent.change(from, { target: { value: 'record:a' } });
+  expect(await screen.findByText('a · Scan failed')).toBeTruthy();
+  expect(reads).toEqual(['a', 'b', 'c', 'd', 'c', 'a']);
+});

@@ -26,7 +26,7 @@ Use `make browser-down` to stop this development project and retain its data vol
 - A project-local SQLite volume stores saved scans, snapshots and bounded measurements. Preserve it independently before removing an installation. [Backup and recovery](docs/Storage.md)
 - Local alert readings are always available when their source is valid. Optional email delivery uses `DOCKETEER_EMAIL_ALERTS=true`, `ALERT_EMAIL_RECIPIENTS`, `MAILTRAP_TOKEN` and `MAILTRAP_SENDER_EMAIL`. Supply these privately. `MAILTRAP_SENDER_NAME` is optional.
 
-[Verification](docs/Testing.md) · [Packaging](docs/Packaging.md) · [API](docs/api/openapi.yml) · [Historical changelogs](docs/changelogs)
+[Verification](docs/Testing.md) · [Packaging](docs/Packaging.md) · [API](docs/api/openapi.yml) · [Docketeer 21 release notes](docs/changelogs/docketeer21notes.md) · [Historical changelogs](docs/changelogs)
 
 ## Contributors
 

@@ -10,9 +10,7 @@ import { severityPalette } from '../../models/scans/severityPalette';
 import PieChart from '../../../assets/piechart.svg';
 import TableIcon from '../../../assets/severity-table.svg';
 
-const GraphModal = React.lazy(() => import('./GraphModal/GraphModal'));
-const InfoModal = React.lazy(() => import('./InfoModal/InfoModal'));
-const ScanDialog = React.lazy(() => import('../ScanDialog'));
+type ResultDialog = typeof import('./ResultDialog').default;
 
 interface ImageCardProps {
   imgObj: ImageType;
@@ -42,6 +40,17 @@ const ImageCard = ({
     setSeverity(level);
     setModal('details');
   };
+  const [Dialog, setDialog] = useState<ResultDialog>();
+  React.useEffect(() => {
+    if (!modal || Dialog) return;
+    let active = true;
+    import('./ResultDialog').then(module => {
+      if (active) setDialog(() => module.default);
+    }).catch(error => {
+      if (active) setDialog(() => () => { throw error; });
+    });
+    return () => { active = false; };
+  }, [modal, Dialog]);
   const chartOpen = modal === 'graph';
 
   return (
@@ -85,20 +94,8 @@ const ImageCard = ({
           <img src={DeleteIcon} alt="" /> Remove
         </button>
       </div>
-      {modal && <React.Suspense fallback={null}>
-        <ScanDialog title={imgObj.ScanName} label={chartOpen ? 'Severity chart' : 'Vulnerability table'}
-        closeLabel={chartOpen ? 'Close severity chart' : 'Close vulnerability table'} onClose={() => setModal(null)}
-        action={<button type="button" className={styles.viewButton}
-          aria-label={chartOpen ? 'View severity table' : 'Show severity chart'}
-          onClick={chartOpen ? () => showTable() : showGraph}>
-          {chartOpen ? 'View severity table' : 'View chart'}
-        </button>}>
-        <React.Suspense fallback={<p role="status">Loading severity details…</p>}>
-          {chartOpen ? <GraphModal image={imgObj} onDetails={showTable} /> :
-            severity && <InfoModal key={severity} image={imgObj} severity={severity} />}
-        </React.Suspense>
-        </ScanDialog>
-      </React.Suspense>}
+      {modal && Dialog && <Dialog imgObj={imgObj} chartOpen={chartOpen} severity={severity}
+        showTable={showTable} showGraph={showGraph} onClose={() => setModal(null)} />}
     </article>
   );
 };

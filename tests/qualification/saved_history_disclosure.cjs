@@ -18,7 +18,7 @@ async function verify() {
         const history = '/api/docker/image/history/osv';
         if (!url.startsWith(history)) return [];
         window.historyReads.push(url);
-        if (url === history) return { rows: [{ id: 'saved-id', captured_ms: 1 }], more: null };
+        if (url === history) return { rows: [{ id: 'other-id', captured_ms: 2 }, { id: 'saved-id', captured_ms: 1 }], more: null };
         if (url === history + '/saved-id') return { kind: 'vulnerability.osv.v1', imagesList: [] };
         throw new Error('Unexpected history request');
       } } } } };
@@ -32,13 +32,33 @@ async function verify() {
     assert.deepEqual(await page.evaluate(() => window.historyReads), []);
 
     await summary.press('Enter');
-    await page.getByRole('button', { name: /saved-id/ }).click();
+    const saved = page.getByRole('button', { name: /saved-id/ });
+    await saved.waitFor();
+    assert(await summary.evaluate(node => node === document.activeElement));
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    assert(await saved.evaluate(node => node === document.activeElement));
+    await page.keyboard.press('Enter');
     const table = page.getByRole('table', { name: 'OSV package coverage by image' });
     await table.waitFor();
+    assert(await page.getByRole('button', { name: 'Back to online scan history' }).evaluate(node => node === document.activeElement));
+    const closed = page.evaluate(() => new Promise(resolve => {
+      document.querySelector('details[open] > summary').parentElement.addEventListener('toggle', () => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+      }, { once: true });
+    }));
     await summary.press('Space');
+    await closed;
     await table.waitFor({ state: 'hidden' });
     await summary.press('Enter');
     await table.waitFor();
+    await page.waitForFunction(() => window.historyReads.length >= 3);
+    assert(await summary.evaluate(node => node === document.activeElement));
+    assert.deepEqual(await page.evaluate(() => window.historyReads), [
+      '/api/docker/image/history/osv',
+      '/api/docker/image/history/osv/saved-id',
+      '/api/docker/image/history/osv/saved-id',
+    ]);
     assert.equal(historyDownloads(), 1);
     console.log('Saved scan history loaded on keyboard expansion and retained the selected record on reopening.');
   } finally {

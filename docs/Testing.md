@@ -4,7 +4,7 @@ Jest suites and their shared setup live in `tests/jest/`. Standalone checks for
 Compose, the browser proxy, SQLite, and OSV live in `tests/integration/`.
 Checks that run against a built Docker image live in `tests/qualification/`.
 
-Use Node 26.14.0 and the root, backend and UI locks. Run from the repository root.
+Use Node 26.15.0 and the root, backend and UI locks. Run from the repository root.
 
 ```sh
 npm ci --ignore-scripts

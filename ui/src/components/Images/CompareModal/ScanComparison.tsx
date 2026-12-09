@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { isRecord } from '../../../../../backend/contracts/record';
 import { isOsvProvenance } from '../../../../../backend/contracts/osv';
 import { validFinding, type ScanFinding } from '../../../../../backend/contracts/scan';
@@ -35,7 +35,12 @@ function indexImages(record: unknown) {
 }
 
 export function compareScans(before: unknown, after: unknown) {
-  const a = indexImages(before), b = indexImages(after);
+  return compareIndexes(indexImages(before), indexImages(after));
+}
+
+type ScanIndex = ReturnType<typeof indexImages>;
+
+function compareIndexes(a: ScanIndex, b: ScanIndex) {
   const changes: {image:string; finding:ScanFinding; change:string}[] = [];
   const skipped: {image:string; reason:string}[] = [];
   for (const image of Array.from(new Set([...a.keys(), ...b.keys()])).sort()) {
@@ -51,18 +56,31 @@ export function compareScans(before: unknown, after: unknown) {
   return {changes, skipped};
 }
 
-function ComparisonResult({from, to}:{from:string; to:string}) {
+function ComparisonResult({ from, to, indexes }: {
+  from: string;
+  to: string;
+  indexes: RefObject<Map<string, ScanIndex>>;
+}) {
   const [result, setResult] = useState<ReturnType<typeof compareScans>>();
   const [error, setError] = useState(false);
   const [limit, setLimit] = useState(50);
   useEffect(() => {
     const c = new AbortController();
-    Promise.all([from, to].map(id => ddClientRequest('/api/docker/image/history/osv/' +
-      encodeURIComponent(id.slice('record:'.length)), 'GET', {}, {}, c.signal))).then(([a,b]) => {
-      if (!c.signal.aborted) setResult(compareScans(a,b));
+    async function readIndex(id: string) {
+      const cached = indexes.current.get(id);
+      if (cached) return cached;
+      const url = '/api/docker/image/history/osv/' + encodeURIComponent(id.slice('record:'.length));
+      const record = await ddClientRequest(url, 'GET', {}, {}, c.signal);
+      c.signal.throwIfAborted();
+      return indexImages(record);
+    }
+    Promise.all([readIndex(from), readIndex(to)]).then(([a, b]) => {
+      if (c.signal.aborted) return;
+      indexes.current = new Map([[from, a], [to, b]]);
+      setResult(compareIndexes(a, b));
     }).catch(() => { if (!c.signal.aborted) setError(true); });
     return () => c.abort();
-  }, [from,to]);
+  }, [from, to, indexes]);
   if (error) return <p role="alert">Could not load the saved findings.</p>;
   if (!result) return <p role="status">Loading findings…</p>;
   const {changes, skipped} = result;
@@ -86,6 +104,7 @@ function ComparisonResult({from, to}:{from:string; to:string}) {
 }
 
 export default function ScanComparison({history}:{history:HistoryScan[]}) {
+  const indexes = useRef(new Map<string, ScanIndex>());
   const [open,setOpen] = useState(false);
   const [from,setFrom] = useState(history[history.length-2]!.id);
   const [to,setTo] = useState(history[history.length-1]!.id);
@@ -96,5 +115,5 @@ export default function ScanComparison({history}:{history:HistoryScan[]}) {
     {open && <><div className={styles.pickers}>{(['From','To'] as const).map(label => <label key={label}>{label}
       <select value={label === 'From' ? from : to} onChange={e => (label === 'From' ? setFrom : setTo)(e.target.value)}>
         {history.map(scan => <option key={scan.id} value={scan.id}>{scan.timeStamp}{duplicateTimes.has(scan.timeStamp) && " · " + scan.id.slice(7,15)}</option>)}</select></label>)}</div>
-      {from === to ? <p>Select two different scans.</p> : <ComparisonResult key={from+to} from={from} to={to}/>}</>}</section>;
+      {from === to ? <p>Select two different scans.</p> : <ComparisonResult key={JSON.stringify([from, to])} from={from} to={to} indexes={indexes}/>}</>}</section>;
 }

@@ -8,6 +8,9 @@ import { imageScanTarget, ImageService } from '../../models/docker/ImageService'
 import { ScanRequest, scanKey, useScanQueue } from './useScanQueue';
 import ImageCard from '../ImageCard/ImageCard';
 import ImagesSummary from '../ImagesSummary/ImagesSummary';
+import { loadComponent } from '../../loadComponent';
+import { useOsvHistory } from './useOsvHistory';
+import CompareModal from './CompareModal/CompareModal';
 import InfoIcon from '../InfoIcon';
 
 /**
@@ -15,8 +18,13 @@ import InfoIcon from '../InfoIcon';
  * @description | Provides ability to pull images from DockerHub image repository, run images, and remove images
  **/
 
-const OsvHistory = React.lazy(() => import('./OsvHistory'));
-const CompareModal = React.lazy(() => import('./CompareModal/CompareModal'));
+const HistoryView = loadComponent(() => import('./OsvHistory'), 'Loading online scan history…');
+
+function OsvHistory({ open }: { open: boolean }) {
+  const data = useOsvHistory(open);
+  return <HistoryView {...data} />;
+}
+
 const pageSize = 24;
 
 const scanDisclosure = 'Docketeer discovers components locally. Online scanning sends package names, ecosystems and versions to Google’s OSV service. Private package names may be included. Native binaries such as BusyBox and CPython can go undetected.';
@@ -26,11 +34,7 @@ function SavedScanHistory() {
   return (
     <details className={styles.history} onToggle={event => setState(event.currentTarget.open ? 'open' : 'closed')}>
       <summary>Saved online OSV scans</summary>
-      {state !== 'unopened' && (
-        <React.Suspense fallback={<p role="status">Loading online scan history…</p>}>
-          <OsvHistory open={state === 'open'} />
-        </React.Suspense>
-      )}
+      {state !== 'unopened' && <OsvHistory open={state === 'open'} />}
     </details>
   );
 }
@@ -59,7 +63,6 @@ function ScanInfo() {
 
 const Images = (): React.JSX.Element => {
   const [generation, setGeneration] = useState(0);
-  const [openingHistory, openHistory] = React.useTransition();
   const [page, setPage] = useState(0);
   const [saving, setSaving] = useState(false);
   const cards = useRef<HTMLDivElement>(null);
@@ -164,7 +167,7 @@ const Images = (): React.JSX.Element => {
             Save scan
           </button>
           <div className={styles.historyActions}>
-            <button className={styles.button} aria-busy={openingHistory} onClick={() => openHistory(() => setCompareModal(true))}>
+            <button className={styles.button} onClick={() => setCompareModal(true)}>
               Scan history
             </button>
             <ScanInfo />
@@ -207,9 +210,7 @@ const Images = (): React.JSX.Element => {
       )}
       <SavedScanHistory />
 
-        <React.Suspense fallback={<p role="status">Loading scan history…</p>}>
-          {compareModal && <CompareModal onClose={() => setCompareModal(false)} />}
-        </React.Suspense>
+      {compareModal && <CompareModal onClose={() => setCompareModal(false)} />}
     </main>
   );
 };
