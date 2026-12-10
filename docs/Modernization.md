@@ -209,7 +209,7 @@ Both median and p95 readiness improved for both pages in this comparison. These 
 
 The December 9 production rebuild at public revision `2d640beb` runs Node 26.15.0 with embedded OpenSSL 3.5.10 and Debian glibc `2.41-12+deb13u6`. AMD64 and emulated ARM64 passed the production startup and shutdown checks. Docketeer queried 202 package versions per architecture with zero skipped. Each image returned one Critical and seven High findings across glibc and the GCC runtime. The update cleared two previously High glibc findings (CVE-2026-136270 and CVE-2026-84243). An existing glibc finding (CVE-2026-146838) changed from Unknown to High between scans. [Node security release](https://nodejs.org/en/blog/release/v26.15.0/)
 
-As of December 10, Debian 13 lists all eight remaining Critical or High findings as open. The Critical finding, CVE-2019-1010022, requires a separate native stack overflow. Debian classifies it as unimportant. The two GCC findings concern specific C++ heap and allocation operations. Whether Docketeer can reach those operations remains unresolved. On December 10, Andy White accepted the residual risk of the one Critical and seven High findings for the Docketeer 21 release. [Critical glibc finding](https://security-tracker.debian.org/tracker/CVE-2019-1010022) · [GCC heap operation](https://security-tracker.debian.org/tracker/CVE-2026-102010) · [GCC aligned allocation](https://security-tracker.debian.org/tracker/CVE-2026-95619)
+As of December 10, Debian 13 lists all eight remaining Critical or High findings as open. The Critical finding, CVE-2019-1010022, requires a separate native stack overflow. Debian classifies it as unimportant. The two GCC findings concern specific C++ heap and allocation operations. Whether Docketeer can reach those operations remains unresolved. [Critical glibc finding](https://security-tracker.debian.org/tracker/CVE-2019-1010022) · [GCC heap operation](https://security-tracker.debian.org/tracker/CVE-2026-102010) · [GCC aligned allocation](https://security-tracker.debian.org/tracker/CVE-2026-95619)
 
 On November 29, the production images examined in that review each returned one critical and 15 high OSV matches across 268 queried package coordinates. The findings comprised one critical and four high in glibc, nine high in OpenSSL and two high in the GCC runtime. Debian 13 listed no fixed package for those 16 findings on the review date. The critical glibc finding requires a separate memory-safety flaw. Reachability of one GCC heap operation remains unresolved. Grype independently reported 20 high binary-package matches covering 12 distinct advisories per platform. Both ARM64 and AMD64 were scanned by digest. ARM64 execution used emulation.
 
@@ -259,7 +259,7 @@ Replacing Redux Toolkit and React Redux reduced production UI lockfile entries f
 
 | Before public release | Evidence needed |
 |---|---|
-| Security | Rebuild the intended shipping revision, rescan both digests and review any new or changed Critical or High findings against the December 10 decision. Check Debian’s shared OpenSSL and Node’s embedded copy. |
+| Security | Rebuild the intended shipping revision, rescan both digests and review any new or changed Critical or High findings. Check Debian’s shared OpenSSL and Node’s embedded copy. |
 | Platform qualification | Verify the final archive on native AMD64 and ARM64. Prior native AMD64 receipts cover an earlier archive. Exercise installed Desktop lifecycle, WebView, SDK transport and data protection on supported platforms, and measure installed storage. |
 | SDK and publication | Complete strict SDK multi-platform validation, secure publisher approval, and verify an informed, data-safe transition for existing installations. |
 
@@ -267,4 +267,4 @@ Replacing Redux Toolkit and React Redux reduced production UI lockfile entries f
 
 ## Project history
 
-Andy White contributed image vulnerability visibility and scan history to Team 18 in March 2024. He completed the Docketeer 21 modernization independently.
+Andy White contributed image vulnerability visibility and scan history to Team 18 in March 2024.

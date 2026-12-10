@@ -32,6 +32,8 @@ Use `make browser-down` to stop this development project and retain its data vol
 
 ## Contributors
 
+Andy White completed the Docketeer 21 modernization.
+
 - Rachel Baek [@rsbaek](https://github.com/rsbaek) | [Linkedin](https://www.linkedin.com/in/rachel-baek/)
 - Nika Mamaladze [@nikamamaladze92](https://github.com/nikamamaladze92) | [Linkedin](https://www.linkedin.com/in/nika-mamaladze-b06b53326/)
 - Chris Schiro [@cschiro](https://github.com/cschiro) | [Linkedin](https://www.linkedin.com/in/chris-schiro/)
