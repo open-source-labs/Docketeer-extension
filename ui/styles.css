@@ -5,7 +5,7 @@ html {
 }
 
 .star-field {
-    position: absolute;
+    position: fixed;
     inset: 0;
     overflow: clip;
     pointer-events: none;

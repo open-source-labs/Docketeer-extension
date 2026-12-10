@@ -18,6 +18,7 @@ The December 9 measurements use the release candidate at public revision `845cf5
 |---|---:|---:|---|
 | Persistent containers | 7 | 1 | Temporary scan jobs reuse the application image. |
 | Cold AMD64 compressed layer payload | 655.05 MB | 82.96 MB | 87.34% smaller across distinct OCI layer bodies. The candidate totals 82,956,190 B on AMD64 and 80,633,665 B on ARM64. |
+| Grype package–vulnerability matches in the shipped AMD64 extension image | 617 | 49 | 92% fewer. Grype 0.122.1 scanned published 20.0.0 and candidate `dbcc9ace` with the same December 10, 2026 database. Separate services are excluded. Grype flagged incomplete advisory coverage for Alpine 3.16 in the older image. |
 | Fresh allocated Linux storage | 3.285 GB | 0.329 GB | Allocated Linux guest storage at readiness, above the empty guest. The December 5 legacy guest ran with external MongoDB unreachable. Docker Desktop installation size is unmeasured. |
 | Fresh persistent volume allocation | 48.46 MB | 0.102 MB | Five legacy volumes versus one candidate volume at readiness. External MongoDB is outside the baseline. |
 | Mandatory local vulnerability database | 1.123 GB | 0 B | Fresh matches use OSV over the network. Image export uses temporary storage. |
