@@ -158,12 +158,15 @@ export function confirmationActions(section: Section<ConfirmationState>, actions
         if (!members || members.length) await actions.fetchAllContainersOnVolumes().catch(() => {});
       }
       if (target.kind === 'image' && target.action === 'remove') {
-        const running = await ContainerService.getRunningContainers().catch(() => []);
-        const names = running.filter(container => container.Image === target.id ||
+        const [running, stopped] = await Promise.all([
+          ContainerService.getRunningContainers().catch(() => []),
+          ContainerService.getStoppedContainers().catch(() => []),
+        ]);
+        const names = [...running, ...stopped].filter(container => container.Image === target.id ||
           container.Image === `${target.repository}:${target.tag}` ||
           (target.tag === 'latest' && container.Image === target.repository)).map(container => container.Names);
-        detail = names.length ? `Running containers reference this image: ${names.join(', ')}. Stop them in Containers before retrying removal.`
-          : 'Check Containers for a running container using this image.';
+        detail = names.length ? `Containers referencing this image: ${names.join(', ')}. Stopped containers also retain their images.`
+          : 'If this image belongs to an installed Docker Desktop extension, manage it under Extensions → Manage.';
       }
       actions.createAlert(`Could not ${description}. ${detail}`, target.kind === 'image' ? 0 : 5, 'error');
     } finally {
