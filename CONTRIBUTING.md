@@ -1,32 +1,12 @@
 # Contributing to Docketeer
 
-First of all, thank you for your contribution.
+Report bugs in GitHub Issues. Include your Docker Desktop version, operating system, steps to reproduce the problem and what you expected to happen.
 
-## Reporting Bugs
-
-Use GitHub issues to report bugs. The [modernization report](docs/Modernization.md) describes the proposed changes and release gates.
-
-## Pull Requests
-
-1. Fork and clone the repository.
-2. Create your feature branch. (git checkout -b [my-new-feature])
-3. Make sure to cover your code with tests and that your code is linted in accordance with our linting specifications (see coding style below).
-4. Commit your changes locally (git commit -m 'Added some feature') and then push to your remote repository.
-5. Create a Pull Request.
-
-Note: Any contributions you make will be under the MIT Software License and your submissions are understood to be under the same that covers the project. Please reach out to the team if you have any questions.
-
-## Issues
-
-We use GitHub issues to track public bugs. Please ensure your description is clear and has sufficient instructions to be able to reproduce the issue.
+For a pull request, create a branch in your fork, add tests for changed behavior and run `npm run verify` and `npm run typecheck`. See the [testing guide](docs/Testing.md) for setup instructions.
 
 ## Architecture decision records
 
 Write a short architecture decision record (ADR) in `docs/adr/` when a choice is costly to reverse or has lasting consequences for users or maintainers. Storage migrations and changes to supported Docker environments are good examples. Record the problem, the alternatives considered, why the project chose this approach, and the tradeoffs a future maintainer should know. Link to existing evidence when it informed the decision.
-
-## Verification
-
-Use Node 26.15.0 LTS (`nvm use`) and the lockfile-installed TypeScript 7.0.2 in each application package. After installing all three locks, run `npm run typecheck` from the root to check the backend and UI without emitting files. Each production build also checks its entire project. See the [verification guide](docs/Testing.md) for current commands and qualification boundaries.
 
 ## Coding Style
 

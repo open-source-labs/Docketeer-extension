@@ -2,23 +2,19 @@
 
 ![Docketeer](assets/extended-dark.png)
 
-Docketeer manages local Docker containers, images, volumes and networks. Its React dashboard shows logs, container and Linux Engine resource measurements, saved snapshots and package-scoped vulnerability reports.
+Docketeer is a Docker Desktop extension for managing local containers, images, networks and volumes. Use it to inspect logs, monitor CPU and memory, compare snapshots and scan images for known vulnerabilities.
 
-This modernization proposes one persistent container with Node.js 26, a direct Engine API client and worker-backed SQLite storage. Docker Desktop serves the packaged UI and exposes the private guest socket. The production image runs on Google Distroless. The existing public Marketplace listing still distributes the earlier generation. Public release is on hold.
+**Upgrading from Docketeer 20?** Back up your data before clicking **Update**. Docketeer 21 starts with empty history. [Backup and recovery](docs/Storage.md#moving-from-docketeer-2000)
 
-The [modernization report](docs/Modernization.md) summarizes the architecture, measured improvements, production security review and remaining release gates.
+## Get started
 
-In the final candidate comparison, cold Images controls became usable in 147 ms versus 303 ms for Docketeer 20. Cold Containers controls took 150 ms versus 292 ms (standalone Chrome medians with fixture inventory). The AMD64 production download fell from 655.05 MB to 82.96 MB of compressed layers. [Benchmark conditions and p95 results](docs/Modernization.md#measured-impact)
+Install Docketeer from the Docker Desktop Extensions Marketplace and open **Docketeer** in the sidebar.
 
-## Run the development application
+- **Images** opens by default. Choose **Scan all images** to scan the inventory. **Save scan** saves the full batch, including images on other pages. Open **Scan history** to compare saved results.
+- **Containers** lists running and stopped containers. If an image belongs to an installed extension, check **Extensions → Manage** in Docker Desktop.
+- **Metrics** shows live and historical readings. Choose **Save native snapshot**, then open **Snapshots** from the menu to compare two points in time.
 
-Use Docker Desktop or a local Linux Docker Engine with Compose and Buildx. From the repository root run `make browser-dev`, which selects the supported browser development configuration. Open `http://localhost:4000`. Use `make browser-logs` to find the **Browser token file** path for the current backend. In a private terminal, use the browser project's Compose service to read that file, then enter its contents in the Connect dialog. Keep the token private. It authorizes operations on the mounted Engine and rotates on restart.
-
-```sh
-docker compose -p docketeer-modern-browser -f extension/docker-compose-browser.yaml exec -T docketeer cat /tmp/PATH_FROM_CURRENT_STARTUP_LOG
-```
-
-Use `make browser-down` to stop this development project and retain its data volume. Use an unused local image reference for `make build-prod IMAGE=your-local-image:dev`. Leave older Docketeer installations in place. Test the candidate on a separate, fresh installation.
+[What changed in Docketeer 21](docs/changelogs/docketeer21notes.md) · [Performance and footprint](docs/Modernization.md#measured-impact)
 
 ## Monitoring, scanning and storage
 
@@ -28,7 +24,17 @@ Use `make browser-down` to stop this development project and retain its data vol
 - A project-local SQLite volume stores saved scans, snapshots and bounded measurements. Preserve it independently before removing an installation. [Backup and recovery](docs/Storage.md)
 - Local alert readings are always available when their source is valid. Optional email delivery uses `DOCKETEER_EMAIL_ALERTS=true`, `ALERT_EMAIL_RECIPIENTS`, `MAILTRAP_TOKEN` and `MAILTRAP_SENDER_EMAIL`. Supply these privately. `MAILTRAP_SENDER_NAME` is optional.
 
-[Verification](docs/Testing.md) · [Packaging](docs/Packaging.md) · [API](docs/api/openapi.yml) · [Docketeer 21 release notes](docs/changelogs/docketeer21notes.md) · [Historical changelogs](docs/changelogs)
+## Run the development application
+
+Use Docker Desktop or a local Linux Docker Engine with Compose and Buildx. From the repository root run `make browser-dev`. Open `http://localhost:4000`. Use `make browser-logs` to find the **Browser token file** path for the current backend. In a private terminal, use the browser project's Compose service to read that file, then enter its contents in the Connect dialog. Keep the token private. It authorizes operations on the mounted Engine and rotates on restart.
+
+```sh
+docker compose -p docketeer-modern-browser -f extension/docker-compose-browser.yaml exec -T docketeer cat /tmp/PATH_FROM_CURRENT_STARTUP_LOG
+```
+
+Use `make browser-down` to stop this development project and retain its data volume. Use an unused local image reference for `make build-prod IMAGE=your-local-image:dev`.
+
+[Verification](docs/Testing.md) · [Packaging](docs/Packaging.md) · [API](docs/api/openapi.yml) · [Historical changelogs](docs/changelogs)
 
 ## Contributors
 

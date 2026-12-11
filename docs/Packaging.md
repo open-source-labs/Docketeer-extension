@@ -1,13 +1,18 @@
-# Packaging the modern extension
+# Building Docketeer
 
-The final target of `extension/dockerfile.prod` is the production package. Its `development` target uses the same backend and scanner with Debian slim, source and development tools. The container build and development images use Node 26.15.0. Local verification and the application CI job use the version in `.nvmrc`. Production uses Node 26.15.0 on pinned Google Distroless, a pinned upstream OSV executable for the target platform, compiled backend, production npm dependencies, the built UI, icon, metadata and one-service Compose manifest. The runtime has a read-only root, drops all container capabilities and applies no-new-privileges. The backend's local Docker socket confers substantial Engine privileges even with a read-only mount. Temporary discovery jobs have no socket, no network and an independently owned archive volume.
+Run these commands from the repository root with Docker Buildx installed. Choose local tags that are free on your machine.
 
-Build with a unique local image reference. `make build-extension-dev DEV_IMAGE=your-unused-dev:local` builds the development variant. `make prod-config`, `make extension-dev-config` and `make browser-config` render the respective Compose models. The local backend development script and the packaged development entrypoint share a Node launcher that starts Vite and the compiled backend as direct children. Production omits application source maps and vendor tests, type declarations, maps and tool configuration. Development retains source maps. The launcher forwards the stop signal and waits for the backend to checkpoint SQLite. An unexpected child exit stops its peer and returns an error. The browser project binds loopback ports. Each backend start generates a token in a mode-0600 file inside a private temporary directory. The backend removes it on orderly exit. [Development instructions](../README.md) · [Image verification](Testing.md#production-runtime-gate)
+```sh
+make build-prod IMAGE=docketeer-local:dev
+make build-extension-dev DEV_IMAGE=docketeer-local-development:dev
+```
 
-## Release archive qualification
+The [Dockerfile](../extension/dockerfile.prod) builds the React dashboard and Node.js backend separately. The production image uses Distroless Node 26 and includes the OSV scanner for the target architecture. The development image uses Debian slim and includes Vite and the application source.
 
-The packaging tool reads committed, allowlisted inputs, pins the revision and writes a two-platform OCI archive under `out/`. It refuses to overwrite an existing candidate. On a Buildx builder supporting OCI export, run `make package VERSION=X.Y.Z` using the chosen publisher-approved semantic version. Record the archive SHA-256, both child manifests and runtime configs, compressed layer digests, extracted diffIDs and package labels. Local development builds do not reserve a public version.
+Both images run a single persistent service. Production uses a read-only root filesystem and drops Linux capabilities. Access to the Docker socket still grants control over the local Engine. Temporary scan workers run without network access or the Engine socket.
 
-Copy the identical archive to **native AMD64 and ARM64** Engines able to preserve a multi-platform index. At the matching source revision use `make verify-native VERSION=X.Y.Z` on each target. Preserve strict SDK validation, platform-specific executable checks and receipts bound to that exact archive, version, source revision and platform manifest. A classic single-platform Engine can run `make verify-native-local` for partial runtime and metadata evidence only. Recompute receipts if any release input changes.
+## Multi-platform archive
 
-The existing publisher identity is `docketeerxiv/docketeer-extension`. Publication requires separate publisher authorization, native and installed qualification, strict SDK receipts and a data-safe transition for existing installations. [Blocker register](Modernization.md#release-blockers)
+Run `make package VERSION=21.0.0` with a Buildx builder that supports OCI export. The command packages the committed source for Linux AMD64 and ARM64 in `out/docketeer-extension.oci.tar`. Move an existing archive before running the command again.
+
+[Testing the images](Testing.md#testing-docker-images)
