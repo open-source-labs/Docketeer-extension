@@ -2,43 +2,56 @@
 
 ![Docketeer](assets/extended-dark.png)
 
-Docketeer is a Docker Desktop extension for managing local containers, images, networks and volumes. Use it to inspect logs, monitor CPU and memory, compare snapshots and scan images for known vulnerabilities.
+Docketeer brings container logs, resource usage and image scans together in Docker Desktop. You can also start containers, manage their networks and see which containers use a volume.
 
-**Upgrading from Docketeer 20?** Back up your data before clicking **Update**. Docketeer 21 starts with empty history. [Backup and recovery](docs/Storage.md#moving-from-docketeer-2000)
+**Upgrading from Docketeer 20?** [Back up your data](docs/Storage.md#moving-from-docketeer-2000) before you click **Update**. Docketeer 21 starts with empty history.
+
+[View screenshots](docs/screenshots/README.md) · [Report a security issue](SECURITY.md)
 
 ## Get started
 
-Install Docketeer from the Docker Desktop Extensions Marketplace and open **Docketeer** in the sidebar.
+This guide covers Docketeer 21. Check which version Docker Desktop offers in the Extensions Marketplace, or [run the development application](#run-the-development-application) from source.
 
-- **Images** opens by default. Choose **Scan all images** to scan the inventory. **Save scan** saves the full batch, including images on other pages. Open **Scan history** to compare saved results.
-- **Containers** lists running and stopped containers. If an image belongs to an installed extension, check **Extensions → Manage** in Docker Desktop.
-- **Metrics** shows live and historical readings. Choose **Save native snapshot**, then open **Snapshots** from the menu to compare two points in time.
+- **Scan your images.** Docketeer opens on **Images**. Choose **Scan all images**, then **Save scan** to keep the results from every page. Open **Scan history** to compare two scans.
+- **Start a container.** On **Containers**, choose **Create container from image**. Docketeer uses the ID of the local image you selected, even if its tag changes. If startup fails, check whether Docker already created the container or another process is using the port before you retry.
+- **Compare resource usage.** Open **Metrics** and choose **Save native snapshot**. Once you’ve saved two snapshots, open **Snapshots** from the menu to compare them.
+
+To manage an installed extension, open **Extensions → Manage** in Docker Desktop.
 
 [What changed in Docketeer 21](docs/changelogs/docketeer21notes.md) · [Performance and footprint](docs/Modernization.md#measured-impact)
 
 ## Monitoring, scanning and storage
 
-- Native charts show scoped readings and gaps when measurements are unavailable. Saved snapshots are independent of automatic history expiration. CPU and memory refer to the Linux Engine environment. The disk alert describes the filesystem containing Docketeer data.
-- Docker operations always target the mounted local Engine. Unsupported context, host or TLS selections fail before a request can reach another daemon. Confirm destructive actions and check resource state after an interrupted acknowledgement.
-- Starting an online scan sends discovered package names, ecosystems and versions to Google OSV. A temporary, network-isolated extractor reads the selected image without access to the Docker socket. Package coverage can omit standalone binaries, including BusyBox and CPython. Forced rescans perform a new match and may reuse verified discovery.
-- A project-local SQLite volume stores saved scans, snapshots and bounded measurements. Preserve it independently before removing an installation. [Backup and recovery](docs/Storage.md)
-- Local alert readings are always available when their source is valid. Optional email delivery uses `DOCKETEER_EMAIL_ALERTS=true`, `ALERT_EMAIL_RECIPIENTS`, `MAILTRAP_TOKEN` and `MAILTRAP_SENDER_EMAIL`. Supply these privately. `MAILTRAP_SENDER_NAME` is optional.
+**What do the charts measure?** CPU and memory readings describe the Linux environment where Docker runs. The disk alert tracks the filesystem that holds Docketeer’s data. Gaps and **Unknown** values mean a reading is missing or out of date. Docketeer still checks for alerts if it can’t save a reading.
+
+**What leaves my machine during a scan?** A temporary worker finds packages in your image without network access or access to the Docker socket. When you start an online scan, Docketeer sends package names, versions and ecosystems to Google OSV. A forced rescan checks the advisories again and may reuse the verified package list. Check the coverage summary because discovery can miss standalone binaries such as BusyBox and CPython.
+
+**How long does Docketeer keep my data?** Saved scans and snapshots don’t expire. Monitoring history does. [Back up your project’s SQLite volume](docs/Storage.md) before uninstalling Docketeer.
+
+To enable email alerts, set `DOCKETEER_EMAIL_ALERTS=true` and supply `ALERT_EMAIL_RECIPIENTS`, `MAILTRAP_TOKEN` and `MAILTRAP_SENDER_EMAIL` privately. You can also set `MAILTRAP_SENDER_NAME`.
 
 ## Run the development application
 
-Use Docker Desktop or a local Linux Docker Engine with Compose and Buildx. From the repository root run `make browser-dev`. Open `http://localhost:4000`. Use `make browser-logs` to find the **Browser token file** path for the current backend. In a private terminal, use the browser project's Compose service to read that file, then enter its contents in the Connect dialog. Keep the token private. It authorizes operations on the mounted Engine and rotates on restart.
+You’ll need Docker Desktop or a local Linux Docker Engine with Compose and Buildx.
 
-```sh
-docker compose -p docketeer-modern-browser -f extension/docker-compose-browser.yaml exec -T docketeer cat /tmp/PATH_FROM_CURRENT_STARTUP_LOG
-```
+1. Run `make browser-dev` from the repository root and open [localhost:4000](http://localhost:4000).
+2. Run `make browser-logs` and look for **Browser token file**. In a private terminal, replace the example path below with the full path from the latest startup log.
 
-Use `make browser-down` to stop this development project and retain its data volume. Use an unused local image reference for `make build-prod IMAGE=your-local-image:dev`.
+   ```sh
+   docker compose -p docketeer-modern-browser -f extension/docker-compose-browser.yaml exec -T docketeer cat /tmp/PATH_FROM_CURRENT_STARTUP_LOG
+   ```
+
+3. Paste the token into the **Connect** dialog. Anyone with the token can control the mounted Docker Engine. Leave **Remember this browser** unchecked on shared machines because it saves the token in local storage. You’ll need a new token after each backend restart.
+
+Both ports listen on loopback. Port 4000 serves the UI and forwards API requests to the authenticated backend on port 3000. When you’re done, run `make browser-down` to stop the project and keep its data volume.
+
+To build the extension, choose an unused local image tag and run `make build-prod IMAGE=your-local-image:dev`.
+
+**Run only trusted builds.** Even a read-only Docker socket mount grants control over the Engine. Docketeer uses only the mounted local Engine and rejects unsupported context, host or TLS settings. If you lose the connection during a destructive operation, check Docker before trying again.
 
 [Verification](docs/Testing.md) · [Packaging](docs/Packaging.md) · [API](docs/api/openapi.yml) · [Historical changelogs](docs/changelogs)
 
 ## Contributors
-
-Andy White completed the Docketeer 21 modernization.
 
 - Rachel Baek [@rsbaek](https://github.com/rsbaek) | [Linkedin](https://www.linkedin.com/in/rachel-baek/)
 - Nika Mamaladze [@nikamamaladze92](https://github.com/nikamamaladze92) | [Linkedin](https://www.linkedin.com/in/nika-mamaladze-b06b53326/)

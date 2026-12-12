@@ -1,8 +1,12 @@
 # Contributing to Docketeer
 
-Report bugs in GitHub Issues. Include your Docker Desktop version, operating system, steps to reproduce the problem and what you expected to happen.
+For vulnerabilities, follow the [private reporting instructions](SECURITY.md). Report other bugs in GitHub Issues. Include your Docker Desktop version, operating system, steps to reproduce the problem and what you expected to happen.
 
 For a pull request, create a branch in your fork, add tests for changed behavior and run `npm run verify` and `npm run typecheck`. See the [testing guide](docs/Testing.md) for setup instructions.
+
+## Documentation
+
+Start with what the reader wants to do. Use version numbers to describe changes and explain how you measured performance. Save dates for releases, decision records and benchmark results.
 
 ## Architecture decision records
 
@@ -10,9 +14,9 @@ Write a short architecture decision record (ADR) in `docs/adr/` when a choice is
 
 ## Coding Style
 
-2 spaces for indentation rather than tabs
-80 character line length
-Run `npm run lint` after installing the root, backend and UI lockfiles. Oxlint checks JavaScript, TypeScript, React hooks and type-aware rules. The enforced gate allows zero warnings and zero errors.
+Use two spaces for indentation and aim for 80 characters per line.
+
+After installing dependencies in the root, backend and UI directories, run `npm run lint`. Oxlint checks JavaScript, TypeScript, React hooks and promise handling. Fix all errors and warnings before submitting your changes.
 
 ## License
 

@@ -5,10 +5,27 @@ info:
     Docker resource routes served on the private Desktop guest socket or through
     the authenticated same-origin development proxy. JSON inventory rows retain
     extra Docker formatter fields. Successful mutations have endpoint-specific
-    status codes and can have an empty or text body.
+    status codes and can have an empty or text body. The guest transport trusts
+    the private socket. Browser mode requires a bearer token on every API
+    request and checks the local host and origin. Requests with unsupported
+    content encodings or character sets return 415. Decoded command bodies
+    are limited to 64 KiB, except JSON scan saves (50 MiB).
   version: 1.0.0
 
+security:
+  - BrowserToken: []
+  - {} # Private Unix socket only
+
 paths:
+  /api/session:
+    post:
+      summary: Check the current browser credential without running a Docker operation
+      description: Available only in browser development. The token rotates when the backend restarts.
+      security: [{ BrowserToken: [] }]
+      responses:
+        '204': { description: Token accepted }
+        '401': { description: Token absent or invalid }
+        '403': { description: Untrusted browser transport }
   /api/docker/container/running:
     get:
       summary: List running containers. Networks, Labels and Ports are arrays of individual values.
@@ -134,6 +151,10 @@ paths:
   /api/docker/image/run:
     post:
       summary: Run an image in a named container
+      description: >
+        Use the full local sha256 image ID to keep the selected image fixed and
+        avoid pulling from a registry. An absent named reference can trigger a
+        pull. Optional port forwarding binds to 127.0.0.1 and uses TCP.
       requestBody:
         required: true
         content:
@@ -141,12 +162,21 @@ paths:
             schema:
               type: object
               required: [imageName, containerName]
+              additionalProperties: false
               properties:
                 imageName: { type: string }
                 tag: { type: string }
                 containerName: { type: string }
+                detached: { type: boolean, default: false, description: Return after Docker acknowledges startup }
+                ports:
+                  type: object
+                  required: [host, container]
+                  additionalProperties: false
+                  properties:
+                    host: { type: integer, minimum: 1, maximum: 65535 }
+                    container: { type: integer, minimum: 1, maximum: 65535 }
       responses:
-        '201': { description: Command completed }
+        '201': { description: Startup acknowledged in detached mode or successful exit in attached mode }
   /api/docker/image/scan:
     post:
       summary: Read a cached package-scoped OSV result or share verified discovery and matching
@@ -419,11 +449,14 @@ paths:
         '200': { description: Capacity with decimal byte counts or null for unavailable readings }
   /api/docker/system/prune:
     delete:
-      summary: Prune unused Docker resources
+      summary: Prune stopped containers, unused networks, dangling images and build cache in order
+      description: Volumes are preserved. On failure, earlier steps may have completed. Check Docker before retrying.
       responses:
         '204': { description: Command completed }
 
 components:
+  securitySchemes:
+    BrowserToken: { type: http, scheme: bearer }
   parameters:
     ContainerListSize:
       name: size

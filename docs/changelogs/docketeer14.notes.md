@@ -8,7 +8,6 @@ Check imageConfigs/prometheus/prometheus.yml to see all ports used for aggregati
 Scrapes the computer metrics and then has them aggregated by prometheus. Look at docker-compose service for node-exporter to see commands used to set up the container.
 
 <h3>cAdvisor</h3>
-cAdvisor will be deprecated on May 15, 2024 so this should be replaced with something else.<br />
 It scrapes all the container metrics and then has them aggregated to prometheus through host.docker.internal:8080 to be displayed on grafana dashboard.
 
 <h3>Grafana</h3>

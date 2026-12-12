@@ -1,26 +1,43 @@
-# SQLite operation and recovery
+# Backing up and restoring Docketeer
 
-A fresh project receives its own volume at `/var/lib/docketeer`. Startup opens both databases on a dedicated worker before accepting requests. `history.sqlite` holds explicit saves. `monitoring.sqlite` holds bounded sampled history, which can expire under retention and space limits. The directory uses mode 0700 and database files use 0600. Keep a single backend writer per installation.
+Each project has its own volume at `/var/lib/docketeer`. What you need to back up depends on which version you’re running. If you’re upgrading from Docketeer 20, [start with the upgrade instructions](#moving-from-docketeer-2000).
 
-Saved reports and their summaries are written in one transaction. Docketeer uses SQLite’s write-ahead log (WAL), so copying only the database files can miss recent writes.
+Docketeer 21 keeps two databases in the volume.
+
+| File | What it stores | How long it lasts |
+|---|---|---|
+| `history.sqlite` | Scans and snapshots you save | No automatic expiration. Keep an eye on free space. |
+| `monitoring.sqlite` | Container readings and hourly summaries | Up to one day for raw readings and 30 days for summaries. Older data can expire sooner as the database approaches its 56 MiB limit. |
+
+A dedicated worker opens both databases before the backend accepts requests. Run only one backend writer per installation. Keep the directory at mode 0700 and the files at 0600.
+
+**Copying the two database files alone can miss recent saves.** Docketeer saves each report and its summary in one transaction. SQLite may still hold that transaction in its write-ahead log (WAL).
 
 ## Make and verify a backup
 
-1. Stop the Docketeer backend cleanly. Verify exit code zero, no other writers, and no outstanding job receipts in the private `scan-jobs` directory. If receipt recovery is pending, restart the original installation and let it finish before moving the data. Keep the original volume intact.
-2. Mount the stopped source volume read-only in a trusted environment under its owning UID. Create new, owner-only (0700) writable staging and backup directories. Copy both database files and all present SQLite companions (`-wal`, `-shm` and `-journal`) from the stopped volume into staging, preserving their basenames and private modes. Use regular files owned by the application UID. Open only the staged copies with the utility. SQLite can need writable staging to initialize missing WAL companions even on a read-only database connection. [SQLite WAL and read-only databases](https://sqlite.org/wal.html#read_only_databases)
+1. **Stop Docketeer cleanly.** Check that the backend exited with code zero, no other process is writing to the volume and the private `scan-jobs` directory has no pending receipts. If any remain, restart the original installation, let recovery finish and stop it again. Keep the original volume intact.
+
+2. **Make a working copy.** In a trusted environment, mount the stopped volume read-only using the application’s UID. Create separate writable staging and backup directories with mode 0700. Copy both databases and any accompanying `-wal`, `-shm` and `-journal` files into staging. Keep their names and permissions. Use regular files owned by the application UID.
+
+3. **Back up the staged files.** Run the utility only on the working copy. [SQLite may need to create WAL files](https://sqlite.org/wal.html#read_only_databases) even when it opens a database for reading.
 
    ```sh
    python3 tools/sqlite/copy_store.py /staging/history.sqlite /backup/history.sqlite
    python3 tools/sqlite/copy_store.py /staging/monitoring.sqlite /backup/monitoring.sqlite
    ```
 
-   The utility opens the source through SQLite so committed WAL data is included. It checks the file identity and schema version, performs an integrity check on the copy and publishes only to a new destination basename with no existing companion files. Keep the two completed backups together and private. Preserve the originals if either copy fails.
-3. Restore both copies into a **new, empty** volume prepared with the same UID and private directory mode. Use the same two commands with the backup directory as source and the fresh directory as destination. Start a separate installation of the same version, reopen a known snapshot and scan, and verify monitored series and time ranges. Keep the original stopped volume until this check succeeds.
+   The utility includes committed WAL data, checks the database identity and schema version, and verifies the copy’s integrity. It refuses to overwrite an existing database or its companion files. Keep the backups together and private. If either command fails, preserve the originals.
+
+4. **Test the restore.** Prepare a new, empty volume with the same UID and directory permissions. Run both commands again using the backup directory as the source and the new volume as the destination. Start a separate installation of the same version. Open a familiar snapshot and scan, then check that the charts cover the time ranges you expect. Keep the original volume until these checks pass.
 
 ## Moving from Docketeer 20.0.0
 
-Docketeer 21 starts a fresh SQLite store. Legacy MongoDB scan reports, PostgreSQL snapshots, Prometheus history and Grafana data stay in their original formats and are not imported.
+Docketeer 21 starts with empty databases. It won’t import your scans, snapshots, Prometheus history or Grafana dashboards. **Keep backups outside the extension project.** Docker Desktop can delete extension volumes during removal.
 
-Before replacing 20.0.0, pause writes and save the old image reference, deployment configuration and verified backups outside the extension project. Use `mongodump` for the Docketeer database on the configured MongoDB instance and `pg_dump` for the Docketeer PostgreSQL database. Back up Prometheus and Grafana separately if you need their data. Restore the backups to an isolated 20.0.0 installation and open a known scan and snapshot before proceeding.
+Before you update, pause writes and save the 20.0.0 image reference and deployment configuration.
 
-For rollback, back up the 21 SQLite volume first. Reinstall the original release and restore the legacy backups into its corresponding services. Use the new SQLite backup if you later return to 21. Docker Desktop removal can delete extension-managed volumes, so keep both generations' backups outside the project.
+- Export scans with `mongodump` and PostgreSQL snapshots with `pg_dump`. If someone else manages either database, ask them for an export.
+- Back up Prometheus and Grafana separately if you want to keep their data.
+- Restore the backups to an isolated 20.0.0 installation. Open a scan and a snapshot you recognize before updating.
+
+If you need to roll back, back up the Docketeer 21 volume first. Reinstall the original release and restore each backup to its original service. Keep the SQLite backup for when you return to Docketeer 21.

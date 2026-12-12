@@ -1,12 +1,12 @@
 # What changed in Docketeer 21
 
-Docketeer 21 runs one persistent service. Its Node.js backend talks directly to the local Docker Engine and stores saved scans, snapshots and monitoring history in SQLite. The React dashboard replaces embedded Grafana panels with built-in charts and tables.
+Docketeer 21 runs one service instead of seven. The Node.js backend talks directly to your local Docker Engine and saves scans, snapshots and monitoring history in SQLite. You can now explore your metrics in built-in charts and tables without running Grafana.
 
 **Back up your data before updating.** Docketeer 21 starts with empty history. [Moving from Docketeer 20](Storage.md#moving-from-docketeer-2000)
 
 ## Measured impact
 
-These measurements compare Docketeer 20.0.0 with Docketeer 21. Image and runtime measurements use the published 20.0.0 image. Dependency and JavaScript counts use a rebuild of the 20 source. MB and GB are decimal.
+We compared Docketeer 21 with Docketeer 20.0.0. We used the published 20.0.0 image to measure image size and runtime behavior, then rebuilt version 20 from source to count dependencies and measure JavaScript size. MB and GB are decimal.
 
 | Measure | Docketeer 20 | Docketeer 21 |
 |---|---:|---:|
@@ -19,7 +19,7 @@ These measurements compare Docketeer 20.0.0 with Docketeer 21. Image and runtime
 | Production npm lockfile entries | 295 | 8 |
 | Cold Containers JavaScript (gzip level 6) | 396,466 B | 85,679 B |
 
-**Image scans.** Grype 0.122.1 reported **92% fewer matches** in the AMD64 extension image using the same December 10, 2026 advisory database. The comparison excludes separate services. Grype warned that coverage of Alpine 3.16 in Docketeer 20 may be incomplete. One advisory can match multiple packages.
+**Image scans.** Grype 0.122.1 found **92% fewer vulnerability matches** in Docketeer 21. We scanned both AMD64 extension images against the same advisory database and excluded separate services. A single advisory can match several packages. Grype also warned that its coverage of Alpine 3.16 in Docketeer 20 may be incomplete.
 
 **Memory.** Each stack ran in a fresh two-vCPU Linux VM with 4 GiB of RAM. The median covers 16 samples at five-second intervals. The older stack ran ARM64 backend executables under emulation and used an external MongoDB instance excluded from the total.
 
@@ -36,16 +36,22 @@ Each page loaded three items in standalone Chrome. Timing ended when all three n
 
 ## Live container metrics
 
-Newly visible cards get priority. Memory appears after the first reading. CPU needs two samples from the same container run. Cards that stay in view keep their readings during a refresh. A failed read clears the affected card, and hiding the page stops polling.
+As you scroll, Docketeer checks the containers that just came into view first. Memory appears after one reading. CPU takes a little longer because Docketeer needs two readings from the same container run. Cards already on screen keep their values while they refresh. If a read fails, Docketeer clears that card’s readings. Polling stops when you hide the page.
 
-With six visible containers in Docker Desktop, the median wait for memory fell from 2,631 to 51 ms and the wait for CPU fell from 2,631 to 1,113 ms when switching to one-shot sampling. This comparison measures the two sampling methods within Docketeer 21.
+We compared two ways of collecting metrics in Docketeer 21 with six containers visible in Docker Desktop. Switching to one-shot sampling cut the median wait for memory readings from 2,631 ms to 51 ms and for CPU readings from 2,631 ms to 1,113 ms.
 
 ## Reading scan results
 
-Docketeer discovers packages locally and sends package names, versions and ecosystems to Google OSV with your consent. Check the coverage summary for skipped packages. Standalone binaries can go undetected. Fresh matches require internet access.
+Start with the coverage summary. Even a scan with no findings can have skipped packages or missed standalone binaries. Docketeer identifies packages locally and, with your consent, sends their names, versions and ecosystems to Google OSV. You’ll need internet access to check for new advisories.
 
 Docketeer uses the publisher’s severity when available. Otherwise it uses the highest supported CVSS score. A zero score appears as **Negligible**. A finding without a supported rating appears as **Unknown**. Saved scans retain their original ratings.
 
 The results table displays 100 findings at a time. Search in Docketeer to check the entire result. Browser Find sees only the rows already displayed.
+
+## Monitoring scope
+
+Docketeer checks up to 100 running containers about once a minute. It reads two at a time and spends up to 30 seconds per pass. If you have more than 100 containers, it checks each group twice before moving to the next. You may see gaps if a pass ends early, Docker becomes unavailable or a container restarts. After repeated failures, Docketeer can wait up to 16 minutes before trying again.
+
+The history chart updates while you’re looking at it. The Linux environment and data filesystem panels show what Docketeer measured when you opened the page. [Storage and retention](Storage.md)
 
 [Architecture decisions](adr/) · [Release notes](changelogs/docketeer21notes.md)

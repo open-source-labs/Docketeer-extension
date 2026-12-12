@@ -41,6 +41,7 @@ COPY ui/ /ui/
 COPY backend/ /backend/
 RUN --network=none npm run build --prefix /backend
 COPY --from=osv-binary --chmod=0555 /osv /usr/local/bin/osv-scanner
+COPY LICENSE extension/Apache-2.0.txt /backend/licenses/
 COPY metadata.json docketeer.svg /
 COPY extension/docker-compose-dev.yaml /docker-compose.yaml
 COPY --from=ui-source /ui/build /ui/build
@@ -51,8 +52,8 @@ LABEL org.opencontainers.image.title="Docketeer development" \
   org.opencontainers.image.description="Local development build of Docketeer." \
   org.opencontainers.image.vendor="Docketeer team" \
   com.docker.desktop.extension.api.version="0.3.0" \
-  com.docker.desktop.extension.icon="https://i.ibb.co/VqkYZPy/docketeer-logo-light.png" \
-  com.docker.extension.screenshots='[{"alt":"Containers","url":"https://i.ibb.co/jHL5ZSx/docketeer-containers-page.png"}]' \
+  com.docker.desktop.extension.icon="https://raw.githubusercontent.com/open-source-labs/Docketeer-extension/master/ui/assets/docketeer-logo-light.png" \
+  com.docker.extension.screenshots='[{"alt":"Containers","url":"https://raw.githubusercontent.com/open-source-labs/Docketeer-extension/master/docs/screenshots/containers.png"}]' \
   com.docker.extension.detailed-description="Single-container development build with Vite." \
   com.docker.extension.publisher-url="https://docketeer.io/" \
   com.docker.extension.changelog="Fresh local SQLite installation for development."
@@ -68,14 +69,14 @@ ARG VERSION=0.0.0
 ARG REVISION
 LABEL org.opencontainers.image.version="$VERSION" org.opencontainers.image.revision="$REVISION"
 LABEL org.opencontainers.image.title="Docketeer" \
-  org.opencontainers.image.description="Docker extension for monitoring and managing your containers, images, image vulnerabilities, networks, and logs." \
+  org.opencontainers.image.description="Manage local containers, images, networks and volumes. View logs, track resource usage and scan images for vulnerabilities." \
   org.opencontainers.image.vendor="Docketeer team" \
   com.docker.desktop.extension.api.version="0.3.0" \
-  com.docker.desktop.extension.icon="https://i.ibb.co/VqkYZPy/docketeer-logo-light.png" \
-  com.docker.extension.screenshots='[{"alt":"Containers","url":"https://i.ibb.co/jHL5ZSx/docketeer-containers-page.png"}]' \
-  com.docker.extension.detailed-description="<p><strong>Docketeer 21 starts with empty history. Before clicking Update, back up anything you want to keep.</strong></p><p>Manage local Docker resources, inspect logs, chart resource history and query OSV for vulnerabilities in discovered packages.</p>" \
+  com.docker.desktop.extension.icon="https://raw.githubusercontent.com/open-source-labs/Docketeer-extension/master/ui/assets/docketeer-logo-light.png" \
+  com.docker.extension.screenshots='[{"alt":"Containers","url":"https://raw.githubusercontent.com/open-source-labs/Docketeer-extension/master/docs/screenshots/containers.png"}]' \
+  com.docker.extension.detailed-description="<p><strong>Docketeer 21 starts with empty history. Before clicking Update, back up anything you want to keep.</strong></p><p>Manage containers, inspect logs and compare resource usage over time. Online scans send package names, versions and ecosystems to Google OSV.</p>" \
   com.docker.extension.publisher-url="https://docketeer.io/" \
-  com.docker.extension.additional-urls='[{"title":"Extension-Github","url":"https://github.com/open-source-labs/docketeer-extension"},{"title":"Email","url":"mailto:docketeerxii@gmail.com"},{"title":"LinkedIn","url":"https://www.linkedin.com/company/docketeer/"}]' \
+  com.docker.extension.additional-urls='[{"title":"GitHub","url":"https://github.com/open-source-labs/docketeer-extension"},{"title":"Email","url":"mailto:docketeerxii@gmail.com"},{"title":"LinkedIn","url":"https://www.linkedin.com/company/docketeer/"}]' \
   com.docker.extension.categories="utility-tools" \
   com.docker.extension.changelog="Docketeer 21 starts with empty history. Before clicking Update, back up anything you want to keep. This release uses one local service, SQLite history, native resource charts and package-scoped OSV scans."
 
@@ -85,6 +86,7 @@ COPY metadata.json docketeer.svg /
 COPY --chmod=0555 --from=osv-binary /osv /usr/local/bin/osv-scanner
 COPY --from=backend-build /backend/dist /backend/dist
 COPY backend/package.json /backend/
+COPY LICENSE extension/Apache-2.0.txt /backend/licenses/
 COPY backend/controllers/osv/cvss/LICENSE /backend/licenses/cvss-v4
 COPY --from=ui-source /ui/build /ui
 COPY extension/docker-compose-prod.yaml /docker-compose.yaml
