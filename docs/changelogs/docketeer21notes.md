@@ -12,7 +12,8 @@
 ## Workflow changes
 
 - Open **Containers** to start a local image. If you publish a TCP port, Docketeer binds it to the loopback address (127.0.0.1). Docketeer uses the mounted local Engine.
-- Open **Networks** to see which containers belong to each network or to prune unused networks. To connect or disconnect a running container, choose **Manage networks** on its card. Use Docker Desktop or the Docker CLI to create or remove individual networks. Docketeer 21 no longer includes the network diagram or Kubernetes preview.
+- Open **Networks** to see which containers belong to each network or to prune unused networks. To connect or disconnect a running container, choose **Manage networks** on its card. Use Docker Desktop or the Docker CLI to create or remove individual networks. Docketeer 21 no longer includes the network diagram.
+- Docketeer 21 no longer includes the [Kubernetes monitoring preview](../Modernization.md#kubernetes-monitoring).
 - In **Configurations**, you can view and export the built-in alert rules. The built-in rules replace the Prometheus editor.
 - Docketeer follows your system theme.
 - **Process logs** shows 100 matches at a time. Search and selection work across all matches, including those you haven’t loaded on screen. The CSV includes every selected match.

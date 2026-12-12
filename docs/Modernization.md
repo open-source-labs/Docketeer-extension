@@ -54,4 +54,10 @@ Docketeer checks up to 100 running containers about once a minute. It reads two 
 
 The history chart updates while you’re looking at it. The Linux environment and data filesystem panels show what Docketeer measured when you opened the page. [Storage and retention](Storage.md)
 
+## Kubernetes monitoring
+
+Docketeer 20 included an experimental Kubernetes dashboard that relied on Grafana and Prometheus. We removed the preview when we replaced those services with built-in monitoring.
+
+Future contributors could bring back Kubernetes monitoring using the Kubernetes API, Docketeer’s charts and SQLite storage.
+
 [Architecture decisions](adr/) · [Release notes](changelogs/docketeer21notes.md)
