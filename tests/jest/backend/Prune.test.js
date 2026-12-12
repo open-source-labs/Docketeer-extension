@@ -59,8 +59,8 @@ test('ambiguous spellings of pruneFilters cannot broaden an operator filter', as
   expect(engineRequest).not.toHaveBeenCalled();
 });
 
-test('a partial failure never replays the completed stages or proceeds to images', async () => {
-  engineRequest.mockResolvedValueOnce(Buffer.from('{"ContainersDeleted":[]}')).mockRejectedValueOnce(new EngineStatusError(409));
+test.each([409, 501])('a partial failure (%i) never replays completed stages or proceeds to images', async status => {
+  engineRequest.mockResolvedValueOnce(Buffer.from('{"ContainersDeleted":[]}')).mockRejectedValueOnce(new EngineStatusError(status));
   await expect(prune(new EventEmitter(), 'system')).rejects.toThrow('networks prune could not be confirmed');
   expect(engineRequest.mock.calls.map(args => args[2])).toEqual(['/containers/prune', '/networks/prune']);
 });

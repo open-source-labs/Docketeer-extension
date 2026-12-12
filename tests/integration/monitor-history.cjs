@@ -1,5 +1,6 @@
 // Exercise the compiled native SQLite implementation in a private, disposable directory.
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { Database } = require('node:sqlite');
 const { openMonitor } = require('../../backend/dist/db/monitorStore');
@@ -94,7 +95,8 @@ try {
   assert.equal(memory({}).memoryLimit,67108864);
   // Construct the v1 monitoring layout independently and migrate a measured zero.
   // The application-history database is separate from this bounded file.
-  const oldPath=path.join(dir,'previous.sqlite');
+  const privateStore=()=>path.join(fs.mkdtempSync(path.join(dir,'v1-')),'monitoring.sqlite');
+  const oldPath=privateStore(), backup=privateStore(), restored=privateStore();
   fs.closeSync(fs.openSync(oldPath,'wx',0o600));
   const old=new Database(oldPath);
   const original=['cpu','memory','working','pids','rx','tx','rd','wr'];
@@ -105,13 +107,23 @@ try {
   old.prepare('INSERT INTO series VALUES(1,?,?,?,?,?)').run(id,'fixture',a.started,'one',t);
   old.prepare('INSERT INTO raw(s,t,elapsed,memory) VALUES(1,?,0,0)').run(t);
   old.close();
-  const upgraded=openMonitor(oldPath);
+  const copy=(src,dest)=>execFileSync('python3',['-B',path.join(__dirname,'../../tools/sqlite/copy_store.py'),src,dest],{stdio:'pipe'});
+  copy(oldPath,backup);
+  copy(backup,restored);
+  const upgraded=openMonitor(restored);
   assert.equal(upgraded.range(id,'memory',1,t).points[0].v,0);
   for (const key of ['rss','swapBytes','memoryLimit']) assert.equal(upgraded.range(id,key,1,t).points[0].v,null);
   upgraded.batch([{id,name:'fixture',started:a.started,segment:'one',time:t+60000,elapsed:60000,
     values:{...values,rss:2048,memoryLimit:4194304,swapBytes:0}}],t+60000);
   assert.equal(upgraded.range(id,'swapBytes',1,t+60000).points[1].v,0);
   upgraded.close();
+  const source=new Database(oldPath);
+  assert.equal(source.prepare('PRAGMA user_version').get().user_version,1);
+  source.exec('PRAGMA user_version=99');
+  source.close();
+  const rejected=privateStore();
+  assert.throws(()=>copy(oldPath,rejected),/Unsupported Docketeer database/);
+  assert.equal(fs.existsSync(rejected),false);
   const store=openMonitor(file);
   const row={id,name:'fixture',started:a.started,segment:'one',time:t,elapsed:0,values};
   store.batch([row],t,sys1.row);

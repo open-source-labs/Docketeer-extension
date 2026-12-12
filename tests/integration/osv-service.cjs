@@ -1,8 +1,12 @@
 // Qualify the compiled egress boundary without sending the fixture's private fields.
 const assert=require('node:assert/strict');
+const fs=require('node:fs'), {join}=require('node:path'), {tmpdir}=require('node:os');
+const data=fs.mkdtempSync(join(tmpdir(),'docketeer-recovery-'));
+process.env.DOCKETEER_DATA_DIR=data;
+process.once('exit',()=>fs.rmSync(data,{recursive:true,force:true}));
 const {coordinate,queryInventory}=require('../../backend/dist/controllers/osv/service');
 const {ownContainer}=require('../../backend/dist/controllers/osv/job');
-const {reclaim,jobLabel}=require('../../backend/dist/controllers/osv/jobRecovery');
+const {recordJob,reclaim,jobLabel}=require('../../backend/dist/controllers/osv/jobRecovery');
 const valid={name:'idna',version:'3.6',ecosystem:'PyPI'};
 const signal=AbortSignal.timeout(30000);
 const modified='2026-01-01T00:00:00Z';
@@ -25,14 +29,32 @@ const response=(value,status=200,headers={})=>new Response(JSON.stringify(value)
     assert.deepEqual(methods,['GET']);
   }
   const { EngineStatusError } = require('../../backend/dist/controllers/docker/engine');
-  let removalRequests=0;
-  await assert.rejects(reclaim(async (method,path)=>{
-    if (method==='DELETE') {removalRequests++;throw new EngineStatusError(409);}
-    assert.equal(path,'/containers/'+job+'/json');
-    if (removalRequests) throw new Error('readback interrupted');
-    return Buffer.from(JSON.stringify(inspect));
-  },receipt),/readback interrupted/);
-  assert.equal(removalRequests,1);
+  fs.mkdirSync(join(data,'scan-jobs'),{mode:0o700});
+  const saved=join(data,'scan-jobs',receipt.ticket);
+  await recordJob(receipt);
+  for (const status of [409,404]) {
+    let removalRequests=0;
+    await assert.rejects(reclaim(async (method,path,accepted)=>{
+      if (method==='DELETE') {
+        removalRequests++;
+        if (accepted.includes(status)) return Buffer.from('{}');
+        throw new EngineStatusError(status);
+      }
+      assert.equal(path,'/containers/'+job+'/json');
+      if (removalRequests) throw new Error('readback interrupted');
+      return Buffer.from(JSON.stringify(inspect));
+    },receipt),/readback interrupted/);
+    assert.equal(removalRequests,1);
+    assert.deepEqual(JSON.parse(fs.readFileSync(saved,'utf8')),receipt);
+  }
+  const methods=[];
+  await reclaim(async method=>{
+    methods.push(method);
+    if (method==='DELETE') throw new EngineStatusError(404);
+    return Buffer.from(JSON.stringify(methods.length===1?inspect:{message:'No such container: '+job}));
+  },receipt);
+  assert.deepEqual(methods,['GET','DELETE','GET']);
+  assert.equal(fs.existsSync(saved),false);
   assert.deepEqual(coordinate({...valid,path:'/private',layer:'fixture',commit:'a'.repeat(40)}),valid);
   for (const redacted of [{name:'/var/lib/thing'},{version:'file:../secret'},{ecosystem:'GIT'},
     {name:'https://token@host/a'},{name:'other@secret'},{version:'../../image'},{ecosystem:'unknown'}]) {

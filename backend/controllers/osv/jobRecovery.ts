@@ -50,11 +50,11 @@ export async function reclaim(request:Request,receipt:Receipt) {
         job.HostConfig.NetworkMode!=='none' || job.HostConfig.AutoRemove!==true || job.HostConfig.ReadonlyRootfs!==true ||
         !Array.isArray(job.Mounts) || job.Mounts.length!==1 || job.Mounts[0]?.Type!=='volume' || job.Mounts[0].Destination!=='/input') throw unsafe();
     try {
-      await request('DELETE','/containers/'+job.Id+'?force=1&v=1',[204,404]);
+      await request('DELETE','/containers/'+job.Id+'?force=1&v=1',[204]);
     } catch (error) {
-      // AutoRemove can win the race after inspect. A 409 alone does not
+      // AutoRemove can win the race after inspect. A 404 or 409 alone does not
       // confirm removal. Keep the receipt unless the immutable ID disappears.
-      if (!(error instanceof EngineStatusError) || error.engineStatus!==409) throw error;
+      if (!(error instanceof EngineStatusError) || ![404,409].includes(error.engineStatus)) throw error;
       for (let attempt=0; await lookup(request,job.Id); attempt++) {
         if (attempt===6) throw unsafe();
         await delay(50 * (attempt+1));

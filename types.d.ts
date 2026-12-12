@@ -11,6 +11,7 @@ export interface ContainerPS {
   Command?: string;
   CreatedAt?: string;
   Image?: string;
+  ImageID?: string;
   Labels?: string | string[];
   LocalVolumes?: string;
   Mounts?: string;

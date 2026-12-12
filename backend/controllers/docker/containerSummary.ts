@@ -60,6 +60,7 @@ export function containerSummary(row: Record<string, unknown>, running: boolean,
     ...(running && { statsId: string(row.Id) }),
     ID: shortId(row.Id), Names: name, Status: status, State: string(row.State),
     Command: JSON.stringify(shorten(string(row.Command), 20)),
+    ImageID: imageId,
     Image: image === imageId ? imageId.replace(/^sha256:/, '').slice(0, 12) :
       image.replace(/@.*$/, '').replace(/^docker\.io\/(?:library\/)?/, '') || '<no image>',
     CreatedAt: createdAt(created), RunningFor: age(created), Labels: running ? labels : labels.join(','),

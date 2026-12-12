@@ -6,6 +6,9 @@ import uuid
 from contextlib import ExitStack
 from pathlib import Path
 
+if not __debug__:
+    raise RuntimeError('Qualification requires Python assertions. Unset PYTHONOPTIMIZE and omit -O.')
+
 ROOT = Path(__file__).resolve().parents[2]
 
 

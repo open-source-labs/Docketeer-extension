@@ -142,6 +142,15 @@ test('OPTIONS describes the matching Docker routes without running a command', a
   expect(engineRequest).not.toHaveBeenCalled();
 });
 
+test.each([
+  { 'Content-Encoding': 'unknown' },
+  { 'Content-Type': 'application/json; charset=unknown' },
+])('unsupported request encodings are rejected without dispatch (%j)', async headers => {
+  const reply = await browser('POST', '/api/docker/container/start', { id: 'worker' }, { ...authorized, ...headers });
+  expect(reply.status).toBe(415);
+  expect(engineRequest).not.toHaveBeenCalled();
+});
+
 test('the command limit applies to decompressed bytes and reports 413 to the writer', async () => {
   const { gzipSync } = require('node:zlib');
   const path = '/api/docker/container/start';

@@ -79,15 +79,19 @@ async function sweep() {
   const capacity=await dataCapacity();
   const environment=await owned(Date.now()+4000,owner=>readLinuxHistory(owner,capacity)).catch(()=>({vm:null,row:null,interfaces:new Map<string,{rx:number|null;tx:number|null}>()}));
   if (stopping) return;
-  const links=interfaces.sample(networkGroups(next,previous,rows.length===total),environment.interfaces,environment.row?.segment ?? '',now);
-  await saveObservations(rows,now,environment.row,links.rows);
-  info.interfacesObserved=links.rows.length;
-  info.interfacesEligible=links.eligible;
-  previous = next;
-  latest = rows;
-  Object.assign(info,{state:rows.length===total?'current':'partial',lastSweep:Date.now(),running:total,attempted:pos,observed:rows.length});
-  if (!stopping) await evaluateNative(nativeReadings(rows,rows.length===total,environment.vm,capacity),now,shutdown.signal);
-
+  const complete = rows.length === total;
+  const links=interfaces.sample(networkGroups(next,previous,complete),environment.interfaces,environment.row?.segment ?? '',now);
+  try {
+    await saveObservations(rows,now,environment.row,links.rows);
+    info.interfacesObserved=links.rows.length;
+    info.interfacesEligible=links.eligible;
+    previous = next;
+    latest = rows;
+    Object.assign(info,{state:complete?'current':'partial',lastSweep:Date.now(),running:total,attempted:pos,observed:rows.length});
+  } finally {
+    // A full disk can block persistence while the disk alert is most useful.
+    if (!stopping) await evaluateNative(nativeReadings(rows,complete,environment.vm,capacity),now,shutdown.signal);
+  }
 }
 
 export function startContainerHistory() {

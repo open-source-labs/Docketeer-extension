@@ -45,7 +45,6 @@ export async function prune(owner: CommandLifetime, scope: 'network' | 'system')
         throw new CommandError(502, 'Invalid Docker prune acknowledgement');
       }
     } catch (error) {
-      if (scope === 'system' && error instanceof EngineStatusError && error.engineStatus === 501) continue;
       if (error instanceof CommandError && !(error instanceof EngineStatusError) && [409, 499, 503, 504].includes(error.status)) throw error;
       throw new CommandError(error instanceof CommandError ? error.status : 500,
         'Docker ' + stage + ' prune could not be confirmed. Check resource state before retrying.');

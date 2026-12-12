@@ -7,7 +7,10 @@ import sqlite3
 import stat
 import tempfile
 
-STORES = {'history.sqlite': {(1146376777, 1), (1146376777, 2)}, 'monitoring.sqlite': {(1146375501, 2)}}
+STORES = {
+    'history.sqlite': {(1146376777, 1), (1146376777, 2)},
+    'monitoring.sqlite': {(1146375501, 1), (1146375501, 2)},
+}
 
 
 def require(condition, message):

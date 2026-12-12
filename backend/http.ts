@@ -71,7 +71,7 @@ export function group(prefix: string, routes: Route[]): Route[] {
 }
 
 class InputError extends Error {
-  constructor(readonly status: number) { super(); }
+  constructor(readonly status: 400 | 413 | 415) { super(); }
 }
 
 export function mediaType(req: IncomingMessage) {
@@ -91,10 +91,10 @@ async function readBody(req: IncomingMessage, largeReport: boolean) {
   const limit = largeReport && json ? 50 * 1024 * 1024 : 64 * 1024;
   const charset = /;\s*charset\s*=\s*"?([^;"\s]+)/i.exec(req.headers['content-type'] ?? '')?.[1]?.toLowerCase() ?? 'utf-8';
   const charsets = json ? ['utf-8', 'utf-16', 'utf-16le', 'utf-16be'] : ['utf-8', 'iso-8859-1'];
-  if (!charsets.includes(charset)) throw new InputError(500);
+  if (!charsets.includes(charset)) throw new InputError(415);
   const encoding = req.headers['content-encoding']?.toLowerCase() ?? 'identity';
   const decoder = decompress.get(encoding)?.();
-  if (!decoder && encoding !== 'identity') throw new InputError(500);
+  if (!decoder && encoding !== 'identity') throw new InputError(415);
   if (!decoder && Number(req.headers['content-length']) > limit) throw new InputError(413);
 
   const abort = () => decoder?.destroy(new Error('Request aborted'));
@@ -190,8 +190,9 @@ export function apiHandler(routes: Route[], authorize: (req: IncomingMessage, re
       }
       if (res.destroyed || res.headersSent) return res.destroy();
       if (error instanceof CommandError) res.status(error.status).json(error.message);
-      else if (error instanceof InputError && error.status !== 500) {
-        res.status(error.status).json({ error: error.status === 413 ? 'Request too large' : 'Invalid request' });
+      else if (error instanceof InputError) {
+        const messages = { 400: 'Invalid request', 413: 'Request too large', 415: 'Unsupported request encoding' };
+        res.status(error.status).json({ error: messages[error.status] });
       } else {
         console.error('Unexpected backend request failure');
         res.status(500).json('internal server error');

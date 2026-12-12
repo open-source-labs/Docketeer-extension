@@ -9,7 +9,7 @@ const optionalStrings = (row: Record<string, unknown>, fields: readonly string[]
 export function isContainer(row: unknown): row is ContainerPS {
   return isRecord(row) && identity(row.ID) && identity(row.Names) &&
     (row.statsId === undefined || (typeof row.statsId === 'string' && /^[a-f0-9]{64}$/.test(row.statsId) && row.statsId.startsWith(String(row.ID)))) &&
-    optionalStrings(row, ['Command', 'CreatedAt', 'Image', 'LocalVolumes', 'Mounts', 'RunningFor', 'Size', 'State', 'Status']) &&
+    optionalStrings(row, ['Command', 'CreatedAt', 'Image', 'ImageID', 'LocalVolumes', 'Mounts', 'RunningFor', 'Size', 'State', 'Status']) &&
     ['Networks', 'Labels', 'Ports'].every(key => {
       const value = row[key];
       return value === undefined || typeof value === 'string' || (Array.isArray(value) && value.every(item => typeof item === 'string'));

@@ -1,5 +1,6 @@
 import fs from 'fs';
 import process from 'process';
+import { once } from 'node:events';
 import type { Server } from 'node:http';
 import { openHistory, closeHistory } from './db/history';
 import { recoverAtStartup } from './controllers/osv/job';
@@ -19,8 +20,6 @@ let draining = false;
 async function start() {
   await openHistory();
   if (draining) return;
-  startContainerHistory();
-  void recoverAtStartup().catch(() => console.error('Pending scanner jobs require recovery on the Docketeer data volume.'));
   if (credential) {
     const host = process.env.DOCKETEER_DEV_HOST || '127.0.0.1';
     listener = app.listen(3000, host, () => {
@@ -40,6 +39,11 @@ async function start() {
 
     listener = app.listen(socketPath, () => console.log(`Listening on socket: ${socketPath}`));
   }
+  // Bind errors are asynchronous. Route them through startup cleanup before starting any jobs.
+  await once(listener, 'listening');
+  if (draining) return;
+  startContainerHistory();
+  void recoverAtStartup().catch(() => console.error('Pending scanner jobs require recovery on the Docketeer data volume.'));
 }
 void start().catch(async () => {
   console.error('Backend startup failed. Check the private Docketeer data directory and listener.');

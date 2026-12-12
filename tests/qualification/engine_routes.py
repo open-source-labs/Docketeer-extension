@@ -46,10 +46,24 @@ def check(image):
         detail = api('GET', 'container/' + target + '/inspect', 200)
         assert detail['Config']['Labels']['io.docketeer.fixture'] == f.prefix
         api('POST', 'container/bashed', 404, {'id': target})
-        sample = api('POST', 'container/stats', 200, {'id': target[:12], 'token': str(uuid.uuid4())})
-        assert sample['id'] == target and sample['started'] == detail['State']['StartedAt']
-        assert int(sample['memory']) >= int(sample['workingSet']) and int(sample['limit']) > 0
-        assert sample['cpuPercent'] is not None and sample['cpuPercent'] >= 0 and int(sample['pids']) > 0
+
+        def sample(selector):
+            row = api('POST', 'container/stats', 200, {'id': selector, 'token': str(uuid.uuid4())})
+            assert row['id'] == target and row['started'] == detail['State']['StartedAt']
+            assert int(row['memory']) >= int(row['workingSet']) and int(row['limit']) > 0
+            return row
+
+        prefix = sample(target[:12])
+        assert prefix['cpuPercent'] is not None and prefix['cpuPercent'] >= 0 and int(prefix['pids']) > 0
+
+        # The dashboard uses full IDs for one-shot reads. CPU needs a second observation.
+        first = sample(target)
+
+        def next_cpu():
+            row = sample(target)
+            return row if row['time'] != first['time'] and row['cpuPercent'] is not None else None
+
+        assert wait(next_cpu, 10)['cpuPercent'] >= 0
         early = str(uuid.uuid4())
         api('POST', 'container/stats/cancel', 204, {'token': early})
         api('POST', 'container/stats', 409, {'id': target, 'token': early})
@@ -60,6 +74,7 @@ def check(image):
             assert [(r['containerName'], r['logMsg'].strip()) for r in logs[stream]] == [(target, expected)]
         listed = [r for r in api('GET', 'container/running', 200) if r['ID'] == target[:12]]
         assert len(listed) == 1 and listed[0]['Names'] == detail['Name'].lstrip('/')
+        assert listed[0]['ImageID'] == ident
         assert f.label in listed[0]['Labels'] and listed[0]['State'] == 'running'
         members = [r for r in api('GET', 'network/container', 200) if r['networkId'] == f.network]
         assert len(members) == 1 and target in {c['ID'] for c in members[0]['containers']}
