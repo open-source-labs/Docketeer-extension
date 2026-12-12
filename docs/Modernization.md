@@ -6,33 +6,33 @@ Docketeer 21 runs one service instead of seven. The Node.js backend talks direct
 
 ## Measured impact
 
-We compared Docketeer 21 with Docketeer 20.0.0. We used the published 20.0.0 image to measure image size and runtime behavior, then rebuilt version 20 from source to count dependencies and measure JavaScript size. MB and GB are decimal.
+We compared Docketeer 21 with the published Docketeer 20.0.0 stack. Image sizes count shared layers once across all services. We rebuilt the Docketeer 20 UI from source to measure JavaScript size and used the source manifests and lockfiles to count dependencies. MB and GB are decimal.
 
 | Measure | Docketeer 20 | Docketeer 21 |
 |---|---:|---:|
 | Persistent containers | 7 | 1 |
-| Compressed AMD64 image layers | 655.05 MB | 82.96 MB |
-| Median idle service memory | 767.44 MB | 27.66 MB |
+| Compressed AMD64 layers across all services | 655.05 MB | 83.01 MB |
+| Median idle service memory | 767.44 MB | 27.44 MB |
 | Required local vulnerability database | 1.123 GB | 0 B |
-| Grype package–vulnerability matches | 617 | 49 |
+| Grype package–vulnerability matches | 628 | 56 |
 | Production npm dependencies across the UI and backend | 33 | 4 |
 | Production npm lockfile entries | 295 | 8 |
-| Cold Containers JavaScript (gzip level 6) | 396,466 B | 85,679 B |
+| Cold Containers JavaScript (gzip level 6) | 396,466 B | 85,762 B |
 
-**Image scans.** Grype 0.122.1 found **92% fewer vulnerability matches** in Docketeer 21. We scanned both AMD64 extension images against the same advisory database and excluded separate services. A single advisory can match several packages. Grype also warned that its coverage of Alpine 3.16 in Docketeer 20 may be incomplete.
+**Image scans.** Grype 0.122.1 found **91% fewer vulnerability matches** in Docketeer 21. We scanned both AMD64 extension images against the same advisory database and excluded separate services. A single advisory can match several packages. Grype also warned that its coverage of Alpine 3.16 in Docketeer 20 may be incomplete.
 
 **Memory.** Each stack ran in a fresh two-vCPU Linux VM with 4 GiB of RAM. The median covers 16 samples at five-second intervals. The older stack ran ARM64 backend executables under emulation and used an external MongoDB instance excluded from the total.
 
 ### Page readiness
 
-Each page loaded three items in standalone Chrome. Timing ended when all three names appeared and their controls were enabled. Each version had 20 cold and 20 repeat visits per page after two warm-ups. The inventory responded immediately, so these figures exclude Engine latency and Docker Desktop startup.
+We timed both versions in standalone Chrome with three items per page. We calculated percentages before rounding times to milliseconds. Timing ended when all three names appeared and their controls were enabled. Each version had 20 cold and 20 repeat visits per page after two warm-ups. The inventory responded immediately, so these figures exclude Engine latency and Docker Desktop startup.
 
 | Page and visit | Docketeer 20 median / p95 | Docketeer 21 median / p95 | Change in median / p95 |
 |---|---:|---:|---:|
-| Images, cold | 303 / 510 ms | 147 / 230 ms | -51.3% / -54.9% |
-| Images, repeat | 130 / 478 ms | 73 / 188 ms | -43.8% / -60.7% |
-| Containers, cold | 292 / 559 ms | 150 / 264 ms | -48.7% / -52.8% |
-| Containers, repeat | 222 / 337 ms | 58 / 90 ms | -73.7% / -73.2% |
+| Images, cold | 646 / 934 ms | 283 / 483 ms | -56.1% / -48.3% |
+| Images, repeat | 275 / 565 ms | 145 / 296 ms | -47.1% / -47.5% |
+| Containers, cold | 781 / 1662 ms | 272 / 553 ms | -65.2% / -66.7% |
+| Containers, repeat | 293 / 670 ms | 152 / 361 ms | -48.3% / -46.1% |
 
 ## Live container metrics
 
