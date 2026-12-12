@@ -94,7 +94,7 @@ function build(version, temp) {
   const result = path.join(temp, 'candidate.oci.tar');
   // Package only committed inputs, even when ignored credentials or local data exist.
   run('git', ['archive', '--format=tar', '--output=' + source, rev, '--',
-    '.dockerignore', 'extension/dockerfile.prod', 'extension/docker-compose-prod.yaml',
+    '.dockerignore', 'LICENSE', 'extension/Apache-2.0.txt', 'extension/dockerfile.prod', 'extension/docker-compose-prod.yaml',
     'extension/verify-runtime.cjs', 'extension/development.cjs', 'extension/docker-compose-dev.yaml', 'backend', 'ui',
     'types.d.ts', 'tsconfig.json', 'metadata.json', 'docketeer.svg']);
   const fd = fs.openSync(source, 'r');

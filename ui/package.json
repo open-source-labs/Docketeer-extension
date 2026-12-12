@@ -10,7 +10,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "@docker/extension-api-client": "^0.4.2",
     "react": "^19.3.1",

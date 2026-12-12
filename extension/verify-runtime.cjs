@@ -35,7 +35,13 @@ async function verify(arch, mode) {
   assert.equal(meta.vm.composefile, 'docker-compose.yaml');
   assert.equal(meta.vm.exposes.socket, 'backend.sock');
   assert.equal(meta.ui['dashboard-tab'].root, mode === 'development' ? 'ui/build' : 'ui');
-  fs.accessSync(path.join('/', meta.ui['dashboard-tab'].root, meta.ui['dashboard-tab'].src));
+  const ui = path.join('/', meta.ui['dashboard-tab'].root);
+  fs.accessSync(path.join(ui, meta.ui['dashboard-tab'].src));
+  const notices = fs.readFileSync(path.join(ui, 'THIRD-PARTY.md'), 'utf8');
+  assert.match(notices, /@docker\/extension-api-client .*\(Apache-2\.0\)/);
+  assert.match(notices, /Permission is hereby granted/);
+  assert.match(fs.readFileSync('/backend/licenses/LICENSE', 'utf8'), /Copyright .* Docketeer/);
+  assert.match(fs.readFileSync('/backend/licenses/Apache-2.0.txt', 'utf8'), /END OF TERMS AND CONDITIONS/);
   assert.equal(fs.statSync('/var/lib/docketeer').mode & 0o777, 0o700);
   for (const file of ['/docker-compose.yaml', '/docketeer.svg']) fs.accessSync(file);
   const appRequire = createRequire('/backend/package.json');

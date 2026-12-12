@@ -1,5 +1,7 @@
 # Only packaging inputs enter the context, including when sent to a remote builder.
 **
+!LICENSE
+!extension/Apache-2.0.txt
 !extension/dockerfile.prod
 !extension/docker-compose-prod.yaml
 !extension/docker-compose-dev.yaml

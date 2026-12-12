@@ -207,6 +207,8 @@ test.each([true, false])('packaging a committed source tree with identical files
     if (file === 'git' && args[0] === 'archive') {
       expect(args).toContain(revision);
       expect(args).toContain('extension/docker-compose-prod.yaml');
+      expect(args).toContain('LICENSE');
+      expect(args).toContain('extension/Apache-2.0.txt');
       expect(args).not.toContain('ui.zip');
       fs.writeFileSync(args.find(a => a.startsWith('--output=')).slice(9), 'committed fixture');
       return '';

@@ -7,6 +7,7 @@ export default defineConfig({
   base: "./",
   build: {
     outDir: "build",
+    license: { fileName: "THIRD-PARTY.md" },
   },
   server: {
     host: process.env.DOCKETEER_DEV_HOST || "127.0.0.1",
