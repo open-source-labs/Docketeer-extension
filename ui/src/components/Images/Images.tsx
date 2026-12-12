@@ -13,11 +13,6 @@ import { useOsvHistory } from './useOsvHistory';
 import CompareModal from './CompareModal/CompareModal';
 import InfoIcon from '../InfoIcon';
 
-/**
- * @module | Images.tsx
- * @description | Provides ability to pull images from DockerHub image repository, run images, and remove images
- **/
-
 const HistoryView = loadComponent(() => import('./OsvHistory'), 'Loading online scan history…');
 
 function OsvHistory({ open }: { open: boolean }) {
@@ -27,7 +22,7 @@ function OsvHistory({ open }: { open: boolean }) {
 
 const pageSize = 24;
 
-const scanDisclosure = 'Docketeer discovers components locally. Online scanning sends package names, ecosystems and versions to Google’s OSV service. Private package names may be included. Native binaries such as BusyBox and CPython can go undetected.';
+const scanLimits = 'Docketeer discovers components locally. Native binaries such as BusyBox and CPython can go undetected. A scan only covers the package versions queried.';
 
 function SavedScanHistory() {
   const [state, setState] = useState<'unopened' | 'open' | 'closed'>('unopened');
@@ -47,7 +42,7 @@ function ScanInfo() {
       if (event.key === 'Escape' && event.currentTarget.open) event.currentTarget.open = false;
     }}>
       <summary aria-label="About online scanning"><InfoIcon /></summary>
-      <p className={styles.infoPopover}>{scanDisclosure}</p>
+      <p className={styles.infoPopover}>{scanLimits}</p>
     </details>;
   }
   return (
@@ -56,7 +51,7 @@ function ScanInfo() {
         onKeyDown={event => {
           if (event.key === 'Tab' && popover.current?.matches(':popover-open')) popover.current.hidePopover();
         }}><InfoIcon /></button>
-      <p id={id} ref={popover} className={styles.infoPopover} popover="auto">{scanDisclosure}</p>
+      <p id={id} ref={popover} className={styles.infoPopover} popover="auto">{scanLimits}</p>
     </span>
   );
 }
@@ -86,10 +81,17 @@ const Images = (): React.JSX.Element => {
   const progress = queue.counts;
   const scanningImages = Array.from(queue.active.values(), image => imageScanTarget(image.ScanName, image.ID));
   const scanDone = imagesList.length > 0 && progress.Waiting === 0 && progress.Scanning === 0;
-  const { counts, totalVul } = React.useMemo(() => {
+  const { counts, totalVul, partial, unsupported } = React.useMemo(() => {
     const counts = emptyCounts();
-    const totalVul = imagesList.reduce((sum, image) => sum + addCounts(counts, image.Vulnerabilities), 0);
-    return { counts, totalVul };
+    let totalVul = 0, partial = 0, unsupported = 0;
+    for (const image of imagesList) {
+      if (image.provenance?.completeness === 'unsupported') unsupported++;
+      else {
+        if (image.provenance?.completeness === 'partial') partial++;
+        totalVul += addCounts(counts, image.Vulnerabilities);
+      }
+    }
+    return { counts, totalVul, partial, unsupported };
   }, [imagesList]);
   const pageCount = Math.max(1, Math.ceil(imagesList.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
@@ -145,15 +147,17 @@ const Images = (): React.JSX.Element => {
       {Array.from(queue.active, ([key, image]) => <ScanRequest key={key} image={image} force={queue.force} onFailed={queue.fail} />)}
       <h1>Image scans</h1>
       <section aria-label="Online vulnerability scanning" className={styles.panel}>
+        <p id="scan-disclosure">Online scans send package names, ecosystems and versions to Google OSV. Private package names may be included.</p>
         <div className={styles.buttonDiv}>
           {imagesList.length > 0 &&
-            <button className={styles.button} disabled={refreshing || queue.started || progress.Waiting === 0} onClick={() => startBatch()}>
+            <button className={styles.button} aria-describedby="scan-disclosure" disabled={refreshing || queue.started || progress.Waiting === 0} onClick={() => startBatch()}>
               Scan all images
             </button>}
-          {progress.Failed > 0 && <button className={styles.button} disabled={saving}
+          {progress.Failed > 0 && <button className={styles.button} aria-describedby="scan-disclosure" disabled={saving}
             onClick={() => queue.retry(queue.failed)}>Retry failed ({progress.Failed})</button>}
           {/* RESCAN */}
           <button
+            aria-describedby="scan-disclosure"
             disabled={refreshing || !scanDone || saving}
             className={styles.button}
             onClick={() => startBatch(true)}>
@@ -185,7 +189,8 @@ const Images = (): React.JSX.Element => {
           <progress aria-labelledby="scan-progress-title" value={progress.Finished + progress.Failed} max={imagesList.length}
             aria-description={`${progress.Finished + progress.Failed} of ${imagesList.length} processed`} />
         </>}
-        <ImagesSummary ready={progress.Finished > 0} counts={counts} total={totalVul} />
+        {(partial > 0 || unsupported > 0) && <p>Among finished scans, {partial} had partial coverage and {unsupported} had no supported package versions.</p>}
+        <ImagesSummary ready={progress.Finished > unsupported} counts={counts} total={totalVul} />
       </section>
       <div className={styles.inventoryHeading}>
         <h2>Images {loaded || imagesList.length > 0 ? `(${imagesList.length})` : ''}</h2>

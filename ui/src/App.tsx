@@ -37,7 +37,7 @@ export default function App() {
   }, [redirect]);
   const page = pages[pagePath];
   if (!page && !redirect) return null;
-  return <CurrentPath.Provider value={path}>
+  return <CurrentPath.Provider value={pagePath}>
     <SharedLayout>{page}</SharedLayout>
   </CurrentPath.Provider>;
 }

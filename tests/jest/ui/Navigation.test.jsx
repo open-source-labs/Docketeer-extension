@@ -15,14 +15,16 @@ test.each([['#/', '#/images', 'Images'], ['#/system-cleanup?old=1', '#/container
     expect(screen.getByRole('link', { name: label, current: 'page' }).getAttribute('href')).toBe(to);
   });
 
-test('a mixed-case deep link retains its query, fragment and active navigation', async () => {
-  desktopRequest(async () => []);
-  const hash = '#/CoNtAiNeRs/?view=all#detail';
+test.each(['#/CoNtAiNeRs/?view=all#detail', '#/%63ontainers'])('deep link %s loads its inventory and active navigation', async hash => {
+  const request = desktopRequest(async () => []);
   window.history.replaceState(null, '', hash);
   renderDocketeer(<App />);
   await screen.findByRole('heading', { name: 'Containers', level: 1 });
   expect(screen.getByRole('link', { name: 'Containers', current: 'page' }).getAttribute('href')).toBe('#/containers');
   expect(window.location.hash).toBe(hash);
+  expect(request.mock.calls.map(([options]) => options.url)).toEqual(expect.arrayContaining([
+    '/api/docker/container/running?size=0', '/api/docker/container/stopped?size=0',
+  ]));
 });
 
 test('an unknown page stays unmatched', () => {

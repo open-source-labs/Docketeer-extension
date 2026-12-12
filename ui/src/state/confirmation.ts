@@ -14,9 +14,7 @@ type Confirmation =
 
 function operationKey(target: Confirmation) {
   if (target.kind === 'prune') return 'prune';
-  const resource = target.kind === 'image' && target.action === 'run'
-    ? `${target.repository}:${target.tag}` : target.id;
-  return `${target.kind}/${target.action}/${resource}`;
+  return `${target.kind}/${target.action}/${target.id}`;
 }
 
 function describe(target: Confirmation) {
@@ -61,8 +59,9 @@ async function mutate(target: Confirmation) {
     case 'volume': return VolumeService.removeVolume(target.id);
     case 'network': return NetworkService.deleteNetwork(target.id);
     case 'image':
-      return target.action === 'run'
-        ? ImageService.runImage(target.repository, target.tag) : ImageService.removeImage(target.id);
+      if (target.action === 'remove') return ImageService.removeImage(target.id);
+      await ImageService.runImage(target.id, target.repository.slice(target.repository.lastIndexOf('/') + 1));
+      return true;
     case 'container':
       if (target.action === 'run') return ContainerService.runContainer(target.id);
       if (target.action === 'stop') return ContainerService.stopContainer(target.id);
@@ -162,7 +161,8 @@ export function confirmationActions(section: Section<ConfirmationState>, actions
           ContainerService.getRunningContainers().catch(() => []),
           ContainerService.getStoppedContainers().catch(() => []),
         ]);
-        const names = [...running, ...stopped].filter(container => container.Image === target.id ||
+        const names = [...running, ...stopped].filter(container => container.ImageID ? container.ImageID === target.id :
+          container.Image === target.id ||
           container.Image === `${target.repository}:${target.tag}` ||
           (target.tag === 'latest' && container.Image === target.repository)).map(container => container.Names);
         detail = names.length ? `Containers referencing this image: ${names.join(', ')}. Stopped containers also retain their images.`

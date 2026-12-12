@@ -26,8 +26,10 @@ const ImageCard = ({
 }: ImageCardProps): React.JSX.Element => {
   const [modal, setModal] = useState<'graph' | 'details' | null>(null);
   const [severity, setSeverity] = useState<keyof EverythingObj | null>(null);
-  const { Vulnerabilities: vulnerabilities } = imgObj;
-  const done = status === 'Finished';
+  const { Vulnerabilities: vulnerabilities, provenance } = imgObj;
+  const coverage = status === 'Finished' ? provenance?.completeness : undefined;
+  const done = status === 'Finished' && coverage !== 'unsupported';
+  const label = coverage === 'unsupported' ? 'Unsupported' : coverage === 'partial' ? 'Partial' : status;
 
   const toggleDropdown = (level: keyof EverythingObj) => setSeverity(current => current === level ? null : level);
   const toggleArrow = (event: React.MouseEvent<HTMLElement>) => {
@@ -61,10 +63,13 @@ const ImageCard = ({
           <h3>{imgObj.Repository}</h3>
           <p className={styles.version}>Version: {imgObj.Tag}</p>
         </div>
-        <span className={styles.status} data-state={status}>{status}</span>
+        <span className={styles.status} data-state={label}>{label}</span>
       </div>
+      {coverage === 'unsupported' && <p>No package versions were queried. Vulnerability counts are unavailable.</p>}
+      {coverage === 'partial' && provenance && <p>Partial coverage · {provenance.queried} package versions queried · {provenance.skipped} skipped.
+        {provenance.extractionWarnings && ' Package discovery reported warnings.'}</p>}
       {status === 'Failed' && <p role="status">{failure || 'The scanner returned no error details.'}</p>}
-      {status === 'Failed' && <button type="button" className={styles.retry}
+      {status === 'Failed' && <button type="button" className={styles.retry} aria-describedby="scan-disclosure"
         onClick={() => onRetry(imageKey)}>Retry scan</button>}
       {done && <div className={styles.results}>
         <h4>OSV package matches ({totalCounts(vulnerabilities ?? {})})</h4>

@@ -22,8 +22,10 @@ export const ImageService = {
     return inventory(await ddClientRequest('/api/docker/image', 'GET', {}, {}, signal), isImage);
   },
 
-  runImage(imageName: string, imageTag: string, containerName = imageName.slice(imageName.lastIndexOf('/') + 1)) {
-    return acknowledged(() => ddClientRequest('/api/docker/image/run', 'POST', { imageName, tag: imageTag, containerName, detached: true }));
+  async runImage(id: string, containerName: string, ports?: { host: number; container: number }) {
+    // A tag can move or trigger a registry pull after the user selects a local image.
+    if (!/^sha256:[a-f0-9]{64}$/.test(id)) throw new Error('Invalid local image ID. Refresh the image list.');
+    await ddClientRequest('/api/docker/image/run', 'POST', { imageName: id, containerName, detached: true, ...(ports && { ports }) });
   },
 
   removeImage(id: string) {

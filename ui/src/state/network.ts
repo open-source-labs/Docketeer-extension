@@ -4,6 +4,7 @@ import { NetworkService } from '../models/docker/NetworkService';
 
 interface NetworkState {
   requestId?: string;
+  status?: 'ready' | 'unavailable';
   networkContainerList: NetworkAndContainer[];
 }
 export const initialState: NetworkState = {
@@ -14,7 +15,8 @@ export function networkActions(section: Section<NetworkState>) {
   return {
     fetchNetworkAndContainer: inventoryRead(section, 'requestId', signal => NetworkService.getAllContainersOnAllNetworks(signal),
       (state, requestId) => ({ ...state, requestId }),
-      (_state, networkContainerList) => ({ networkContainerList }),
-      state => ({ networkContainerList: state.networkContainerList })),
+      (_state, networkContainerList): NetworkState => ({ networkContainerList, status: 'ready' }),
+      (state, aborted): NetworkState => ({ networkContainerList: state.networkContainerList,
+        status: aborted ? state.status : 'unavailable' })),
   };
 }

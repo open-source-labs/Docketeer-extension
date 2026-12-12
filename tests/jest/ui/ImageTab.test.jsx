@@ -36,6 +36,9 @@ test('pending scan resolves into the severity count for the selected image', asy
   const request = desktopRequest(() => new Promise(resolve => { finish = resolve; }));
   const { store } = showImage(image, request);
   expect(screen.getByText('worker')).toBeTruthy();
+  const disclosure = screen.getByText(/Online scans send package names, ecosystems and versions to Google OSV.*Private package names/);
+  expect(screen.getByRole('button', { name: 'Scan all images' }).getAttribute('aria-describedby')).toBe(disclosure.id);
+  expect(screen.getByRole('button', { name: 'Rescan' }).getAttribute('aria-describedby')).toBe(disclosure.id);
   expect(scansSent(request)).toEqual([]);
   await startScan();
   expect(screen.queryByText(/OSV package matches/)).toBeNull();
@@ -154,11 +157,34 @@ test('a failed durable save never announces success or saves twice while pending
   expect(button.disabled).toBe(false);
 });
 
-test('a zero-match scan displays its package match count without a coverage disclosure', async () => {
+test('an entirely queried zero-match scan displays its package match count', async () => {
   const { store } = showImage({...image,Vulnerabilities:{},provenance}, desktopRequest());
   expect(screen.getByText('OSV package matches (0)')).toBeTruthy();
   expect(screen.queryByText(/Scan coverage/)).toBeNull();
   await waitFor(() => expect(store.getState().images.loaded).toBe(true));
+});
+
+test('unsupported package discovery does not report zero vulnerabilities', async () => {
+  const { store } = showImage({ ...image, Vulnerabilities: {}, provenance: {
+    ...provenance, completeness: 'unsupported', queried: 0, skipped: 1,
+  } }, desktopRequest());
+  await waitFor(() => expect(store.getState().images.loaded).toBe(true));
+  expect(screen.getByText('Unsupported')).toBeTruthy();
+  expect(screen.getByText(/No package versions were queried/)).toBeTruthy();
+  expect(screen.queryByText('OSV package matches (0)')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Critical 0 vulnerabilities' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Show severity chart' }).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Save scan' }).disabled).toBe(false);
+  expect(screen.getByRole('button', { name: 'Rescan' }).disabled).toBe(false);
+});
+
+test('partial coverage retains reported matches and flags missing packages and discovery warnings', async () => {
+  const { store } = showImage({ ...image, Vulnerabilities: { High: 1 }, provenance: {
+    ...provenance, completeness: 'partial', discovered: 5, queried: 3, skipped: 2, extractionWarnings: true,
+  } }, desktopRequest());
+  await waitFor(() => expect(store.getState().images.loaded).toBe(true));
+  expect(screen.getByText(/Partial coverage · 3 package versions queried · 2 skipped.*warnings/)).toBeTruthy();
+  expect(screen.getByText('OSV package matches (1)')).toBeTruthy();
 });
 
 test.each([

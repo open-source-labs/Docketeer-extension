@@ -61,6 +61,51 @@ test('native snapshot comparisons retain identity, source, missing samples and m
   expect(request.mock.calls.map(([options]) => options.url)).toEqual([base, base + '/second-id', base + '/first-id']);
 });
 
+test('older snapshots can retry a failed page without losing the selected record', async () => {
+  const { default: Snapshots } = require('../../../ui/src/components/Snapshots/Snapshots');
+  const base = '/api/docker/monitoring/snapshots';
+  let attempts = 0;
+  desktopRequest(async ({url}) => {
+    if (url === base) return {rows:[{id:'recent', captured_ms:2}], more:'2/recent'};
+    if (url === base + '?before=2%2Frecent') {
+      if (++attempts === 1) throw new Error('offline');
+      return {rows:[{id:'older', captured_ms:1}], more:null};
+    }
+    return {kind:'monitoring.snapshot.v1', collection:{completedAt:2,rows:[]},
+      vm:{cpuCount:1,memoryTotal:4096,memoryAvailable:2048,swapTotal:0,swapFree:0,load1:null,uptimeSeconds:1}};
+  });
+  render(<Snapshots />);
+  const button = await screen.findByRole('button', {name:'Older snapshots'});
+  fireEvent.click(button);
+  await screen.findByText('The snapshot index could not be loaded.');
+  fireEvent.click(button);
+  const first = screen.getByLabelText('First snapshot');
+  await within(first).findByRole('option',{name:/older/});
+  expect(first.value).toBe('recent');
+  expect(screen.queryByText('Older snapshots')).toBeNull();
+});
+
+test('history keeps the same source when recent resources reorder or expire', async () => {
+  const {default: HistoryChart} = require('../../../ui/src/components/Metrics/HistoryChart');
+  const a = {id:'a'.repeat(64),name:'alpha'}, b = {id:'b'.repeat(64),name:'beta'};
+  let containers = [a,b];
+  desktopRequest(async ({url}) => url.endsWith('/monitoring')
+    ? {state:'current',alerts:null,observed:2,running:2,lastSweep:1000,interfaces:[],
+      interfacesObserved:0,interfacesEligible:0,containers}
+    : {step:60000,partial:false,points:[]});
+  render(<HistoryChart />);
+  const selected = await screen.findByLabelText('Container');
+  expect(selected.value).toBe(a.id);
+  containers = [b,a];
+  await act(async () => { fireEvent(document,new Event('visibilitychange')); });
+  expect(selected.value).toBe(a.id);
+  fireEvent.change(selected,{target:{value:b.id}});
+  containers = [a];
+  await act(async () => { fireEvent(document,new Event('visibilitychange')); });
+  expect(selected.value).toBe(b.id);
+  expect(selected.selectedOptions[0].textContent).toMatch(/Unavailable/);
+});
+
 test('resource history retains readings after a failed refresh and clears the warning on recovery', async () => {
   const {default:HistoryChart} = require('../../../ui/src/components/Metrics/HistoryChart');
   const summary = {state:'current',alerts:null,observed:1,running:1,lastSweep:1000,interfaces:[],
@@ -113,7 +158,8 @@ test('resource history sends only range requests when filters change and ignores
 test('resource history pauses both polls while hidden and refreshes ranges when status is unavailable', async () => {
   const {default:HistoryChart} = require('../../../ui/src/components/Metrics/HistoryChart');
   const id = 'a'.repeat(64);
-  const summary = {state:'current',alerts:null,observed:1,running:1,lastSweep:1000,interfaces:[],
+  const alerts = {time:1000,email:false,readings:{cpu:null,memory:null,disk:51,health:null}};
+  const summary = {state:'current',alerts,observed:1,running:1,lastSweep:1000,interfaces:[],
     interfacesObserved:0,interfacesEligible:0,containers:[{id,name:'worker'}]};
   let value = 13, statusAvailable = true;
   const request = desktopRequest(async ({url}) => {
@@ -128,6 +174,7 @@ test('resource history pauses both polls while hidden and refreshes ranges when 
   try {
     render(<HistoryChart />);
     await screen.findByRole('cell',{name:'13'});
+    expect(screen.getByText('Within threshold')).toBeTruthy();
     hidden.mockReturnValue(true);
     fireEvent(document,new Event('visibilitychange'));
     await act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
@@ -139,12 +186,14 @@ test('resource history pauses both polls while hidden and refreshes ranges when 
     fireEvent(document,new Event('visibilitychange'));
     await screen.findByRole('cell',{name:'21'});
     expect(screen.getByText('Collection status could not be refreshed.')).toBeTruthy();
+    expect(screen.queryByText('Within threshold')).toBeNull();
     expect(screen.getByText('current')).toBeTruthy();
 
     statusAvailable = true;
     value = 34;
     await act(async () => { await jest.advanceTimersByTimeAsync(60_000); });
     expect(screen.getByRole('cell',{name:'34'})).toBeTruthy();
+    expect(screen.getByText('Within threshold')).toBeTruthy();
     expect(screen.queryByText('Collection status could not be refreshed.')).toBeNull();
     expect(request).toHaveBeenCalledTimes(6);
   } finally {

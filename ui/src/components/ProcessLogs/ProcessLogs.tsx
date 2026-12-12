@@ -1,10 +1,12 @@
-import React, { useEffect, useState, useRef, useMemo, KeyboardEvent } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useRef, useMemo, KeyboardEvent } from 'react';
 import ProcessLogsSelector from '../ProcessLogsSelector/ProcessLogsSelector';
 import { useAppSelector, useActions } from '../../state/hooks';
 import styles from './ProcessLogs.module.css';
 import globalStyles from '../global.module.css';
 import { ContainerService } from '../../models/docker/ContainerService';
 import type { LogObject } from '../../../../types';
+
+const batchSize = 100;
 
 function csvCell(text: string) {
   // Spreadsheet applications can treat untrusted log text as a formula, even inside CSV quotes.
@@ -25,6 +27,11 @@ const ProcessLogs = (): React.JSX.Element => {
   const [stopDate, setStopDate] = useState('');
   const [search, setSearch] = useState<RegExp | null>(null);
   const [excluded, setExcluded] = useState(new Set<string>());
+  const [limit, setLimit] = useState(batchSize);
+  const body = useRef<HTMLTableSectionElement>(null);
+  useLayoutEffect(() => {
+    if (limit > batchSize) body.current?.rows[limit - batchSize]?.querySelector('input')?.focus();
+  }, [limit]);
   const [loading, setLoading] = useState(false);
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -70,6 +77,7 @@ const ProcessLogs = (): React.JSX.Element => {
         actions.setLogs(logs);
         setSearch(null);
         setExcluded(new Set());
+        setLimit(batchSize);
       }
     } catch {
       if (!controller.signal.aborted) actions.createAlert('Could not load container logs.', 4, 'error');
@@ -90,6 +98,7 @@ const ProcessLogs = (): React.JSX.Element => {
     try {
       setSearch(searchWord ? new RegExp(searchWord, 'i') : null);
       setExcluded(new Set());
+      setLimit(batchSize);
     } catch {
       actions.createAlert('Enter a valid log search expression.', 4, 'warning');
     }
@@ -100,7 +109,6 @@ const ProcessLogs = (): React.JSX.Element => {
         <div className={styles.runningContainersHolder}>
           <div className={styles.runningLeft}>
             <h2>Containers</h2>
-            {/* <div>Count: {runningList.length}</div> */}
             <p>
               Please choose the container(s) you would like to view process logs
               for and optionally select the timeframe in your local time. Log timestamps are in UTC.
@@ -160,6 +168,7 @@ const ProcessLogs = (): React.JSX.Element => {
         </div>
         <div className={styles.logsHolder}>
           <h2>Container process logs</h2>
+          {filteredDisplay.length > limit && <p>Search and Select all include entries below the displayed rows. CSV includes all selected matches.</p>}
           <input
             id='selectAll'
             type='checkbox'
@@ -178,8 +187,8 @@ const ProcessLogs = (): React.JSX.Element => {
                   <th scope="col">Message</th>
                 </tr>
               </thead>
-              <tbody>
-                {filteredDisplay.slice().reverse().map((row, i) => (
+              <tbody ref={body}>
+                {filteredDisplay.slice(-limit).reverse().map((row, i) => (
                   <tr key={row.key}>
                     <td><input aria-label={`Export log entry ${filteredDisplay.length - i}`}
                       type="checkbox" checked={!excluded.has(row.key)}
@@ -192,6 +201,8 @@ const ProcessLogs = (): React.JSX.Element => {
                 ))}
               </tbody>
             </table>
+            {filteredDisplay.length > limit && <button type="button" className={globalStyles.button2}
+              onClick={() => setLimit(limit + batchSize)}>Show more logs ({limit} of {filteredDisplay.length} shown)</button>}
           </div>
         </div>
       </main>

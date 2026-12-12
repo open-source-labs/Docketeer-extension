@@ -2,7 +2,6 @@ import DialogCloseButton from '../DialogCloseButton';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Overlay from '../Overlay';
 import { ImageService, imageScanTarget } from '../../models/docker/ImageService';
-import { ddClientRequest } from '../../models/ddClientRequest';
 import { useActions } from '../../state/hooks';
 import styles from './CreateContainer.module.css';
 
@@ -16,7 +15,7 @@ export default function CreateContainer() {
 
 function CreateForm({ close }: { close: () => void }) {
   const actions = useActions();
-  const [images, setImages] = useState<string[]>([]);
+  const [images, setImages] = useState<[label: string, id: string][]>([]);
   const [reference, select] = useState('');
   const [name, setName] = useState('');
   const [host, setHost] = useState('');
@@ -29,22 +28,22 @@ function CreateForm({ close }: { close: () => void }) {
     const controller = new AbortController();
     ImageService.getImages(controller.signal).then(rows => {
       if (controller.signal.aborted) return;
-      const refs = rows.map(row => imageScanTarget(row.ScanName ?? row.Repository + ':' + row.Tag, row.ID));
-      setImages([...new Set(refs)].sort());
-      if (!refs.length) setError('No local images available.');
+      const refs = new Map(rows.map(row => [imageScanTarget(row.ScanName ?? row.Repository + ':' + row.Tag, row.ID), row.ID]));
+      setImages([...refs].sort(([a], [b]) => a.localeCompare(b)));
+      if (!refs.size) setError('No local images available.');
     }).catch(() => { if (!controller.signal.aborted) setError('Could not load local images.'); });
     return () => controller.abort();
   }, []);
 
   async function start(event: FormEvent) {
     event.preventDefault();
-    if (submitting.current) return;
+    const id = images.find(([label]) => label === reference)?.[1];
+    if (!id || submitting.current) return;
     submitting.current = true;
     setBusy(true);
     setError('');
     try {
-      await ddClientRequest('/api/docker/image/run', 'POST', { imageName: reference, containerName: name,
-        detached: true, ...(host && { ports: { host: Number(host), container: Number(container) } }) });
+      await ImageService.runImage(id, name, host ? { host: Number(host), container: Number(container) } : undefined);
       actions.createAlert(`Started container ${name}.`, 5, 'success');
       await Promise.allSettled([actions.fetchRunningContainers(), actions.fetchStoppedContainers()]);
       close();
@@ -62,7 +61,7 @@ function CreateForm({ close }: { close: () => void }) {
     <form onSubmit={start} className={styles.form}>
       <fieldset disabled={busy}>
         <label>Local image<select required value={reference} onChange={e => select(e.target.value)}>
-          <option value="">Select an image</option>{images.map(ref => <option key={ref}>{ref}</option>)}
+          <option value="">Select an image</option>{images.map(([label]) => <option key={label}>{label}</option>)}
         </select></label>
         <label>Container name<input required minLength={2} maxLength={4096} pattern="[a-zA-Z0-9][a-zA-Z0-9_.\x2D]+" value={name} onChange={e => setName(e.target.value)} /></label>
         <label>Localhost TCP port (optional)<input type="number" min="1" max="65535" required={!!container} value={host} onChange={e => setHost(e.target.value)} /></label>

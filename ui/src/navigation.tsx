@@ -39,7 +39,7 @@ interface LinkProps {
 }
 
 export function NavLink({ to, className, activeClassName, end, onClick, children }: LinkProps) {
-  const path = useContext(CurrentPath).toLowerCase();
+  const path = useContext(CurrentPath);
   const active = path === to || (!end && to !== '/' && path.startsWith(to + '/'));
   return <a href={'#' + to} aria-current={active ? 'page' : undefined}
     className={active && activeClassName ? activeClassName : className}

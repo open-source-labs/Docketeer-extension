@@ -4,7 +4,7 @@ import styles from './Network.module.css';
 
 const Network = () => {
   const actions = useActions();
-  const { networkContainerList } = useAppSelector(state => state.networks);
+  const { networkContainerList, requestId, status } = useAppSelector(state => state.networks);
   const occupied = networkContainerList.filter(row => row.containers.length > 0);
   const empty = networkContainerList.filter(row => !row.containers.length);
 
@@ -35,6 +35,10 @@ const Network = () => {
           Prune unused networks…
         </button>
       </header>
+      {requestId ? <p role="status">Loading networks…</p>
+        : status === 'unavailable' ? <p role="alert">Could not load networks.
+          {networkContainerList.length > 0 && ' These results may be out of date.'}</p>
+        : status === 'ready' && !networkContainerList.length && <p>No networks to display.</p>}
       {occupied.length > 0 && networkTable(occupied, true)}
       {empty.length > 0 && <section className={styles.emptyGroup}>
         <h2>Empty networks ({empty.length})</h2>

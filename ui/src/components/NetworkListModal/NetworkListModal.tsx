@@ -18,6 +18,7 @@ type Membership = { status: 'loading' | 'unavailable' } | { status: 'ready'; net
 
 const NetworkListModal = ({ container, isOpen, closeNetworkList }: NetworkListModalProps): JSX.Element | null => {
   const actions = useActions();
+  const containerId = container.statsId ?? container.ID;
   const [membership, setMembership] = useState<Membership>({ status: 'loading' });
   const [changing, setChanging] = useState(false);
   const [changeError, setChangeError] = useState('');
@@ -62,8 +63,8 @@ const NetworkListModal = ({ container, isOpen, closeNetworkList }: NetworkListMo
     setChangeError('');
     try {
       const acknowledged = connected
-        ? await NetworkService.disconnectContainerFromNetwork(target, container.ID)
-        : await NetworkService.connectContainerToNetwork(target, container.ID);
+        ? await NetworkService.disconnectContainerFromNetwork(target, containerId)
+        : await NetworkService.connectContainerToNetwork(target, containerId);
       if (!acknowledged) {
         const message = 'Could not confirm the network change.';
         if (read.current) {
@@ -107,7 +108,7 @@ const NetworkListModal = ({ container, isOpen, closeNetworkList }: NetworkListMo
           const target = network.networkId;
           // docker ps abbreviates IDs to 12 characters; network inspect returns the full ID.
           const connected = network.containers.some(member =>
-            member.ID === container.ID || member.ID.slice(0, 12) === container.ID);
+            member.ID === containerId || member.ID.slice(0, 12) === containerId);
           return (
             <div className={styles.networkDiv} data-connected={connected} key={target}>
               <p className={styles.networkName} title={target}>{network.networkName}</p>

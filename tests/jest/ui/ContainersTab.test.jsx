@@ -13,13 +13,13 @@ beforeEach(() => jest.spyOn(ContainerService, 'sample').mockResolvedValue(null))
 afterEach(() => jest.restoreAllMocks());
 
 test.each([
-  ['Stop', 'api', 'POST', '/api/docker/container/stop', { id: 'a' }],
+  ['Stop', 'api', 'POST', '/api/docker/container/stop', { id: 'a'.repeat(64) }],
   ['Run', 'worker', 'POST', '/api/docker/container/start', { id: 'b' }],
   ['Remove', 'worker', 'DELETE', '/api/docker/container/b', {}],
 ])('%s waits for confirmation and acts only on the selected container', async (button, name, method, url, data) => {
   const request = desktopRequest(async () => []);
   renderDocketeer(<><Containers /><Alert /></>, {
-    containers: { runningList: [running], stoppedList: [stopped] },
+    containers: { runningList: [{ ...running, statsId: 'a'.repeat(64) }], stoppedList: [stopped] },
   });
   expect(screen.getAllByText('Count: 1')).toHaveLength(2);
   expect(screen.getByRole('heading', { name: 'api' })).toBeTruthy();
@@ -41,6 +41,19 @@ test('empty inventory presents the existing loading state', () => {
   desktopRequest();
   renderDocketeer(<Containers />);
   expect(screen.getByText('Loading containers, please wait...')).toBeTruthy();
+});
+
+test('the Engine status and container creation age describe different events', () => {
+  renderDocketeer(<Containers />, { containers: {
+    runningList: [{ ...running, RunningFor: '3 days ago', Status: 'Up 5 minutes' }],
+    stoppedList: [{ ...stopped, RunningFor: '9 days ago', Status: 'Exited (0) 1 hour ago' }],
+  } });
+  expect(screen.getAllByText('Created:').map(el => el.parentElement.textContent)).toEqual([
+    'Created: 3 days ago', 'Created: 9 days ago',
+  ]);
+  expect(screen.getAllByText('Status:').map(el => el.parentElement.textContent)).toEqual([
+    'Status: Up 5 minutes', 'Status: Exited (0) 1 hour ago',
+  ]);
 });
 
 test('Networks attaches the selected container and refreshes membership', async () => {
@@ -314,10 +327,12 @@ test('applying an unchanged metric filter preserves the hidden metric', async ()
   expect(document.body.textContent).toBe(before);
 });
 
-test('equal network names and a reused container name use the selected Docker identities', async () => {
-  const container = { ...running, ID: '0123456789ab' };
+test.each([true, false])('network changes use the selected Docker identities (full ID available: %s)', async full => {
+  const ID = '0123456789ab';
+  const container = { ...running, ID, ...(full && { statsId: ID.padEnd(64, '0') }) };
+  const selector = container.statsId ?? ID;
   const networks = [
-    { networkId: '1'.repeat(64), networkName: 'shared', containers: [{ ID: 'f'.repeat(64), Name: container.Names }] },
+    { networkId: '1'.repeat(64), networkName: 'shared', containers: [{ ID: full ? ID.padEnd(64, 'f') : 'f'.repeat(64), Name: container.Names }] },
     { networkId: '2'.repeat(64), networkName: 'shared', containers: [{ ID: container.ID.padEnd(64, '0'), Name: 'previous-name' }] },
   ];
   const request = desktopRequest(async ({ method, url }) => method === 'GET' ?
@@ -329,12 +344,12 @@ test('equal network names and a reused container name use the selected Docker id
   fireEvent.click(screen.getByRole('button', { name: 'Manage networks' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
-    method: 'DELETE', url: '/api/docker/network/removeContainer?networkName=' + networks[1].networkId + '&containerName=' + container.ID,
+    method: 'DELETE', url: '/api/docker/network/removeContainer?networkName=' + networks[1].networkId + '&containerName=' + selector,
   })));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Connect' }).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
   await waitFor(() => expect(request).toHaveBeenCalledWith(expect.objectContaining({
-    method: 'POST', data: { networkName: networks[0].networkId, containerName: container.ID },
+    method: 'POST', data: { networkName: networks[0].networkId, containerName: selector },
   })));
 });
 

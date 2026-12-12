@@ -13,7 +13,7 @@
 }
 .status[data-state=Scanning] { color: light-dark(#235986, #9bd8ff); }
 .status[data-state=Finished] { color: light-dark(#1d654a, #abddcb); }
-.status[data-state=Failed] { color: light-dark(#943149, #ffc1a3); }
+.status:is([data-state=Failed], [data-state=Unsupported], [data-state=Partial]) { color: light-dark(#943149, #ffc1a3); }
 .results { display: grid; gap: .65rem; }
 .results h4 { font-size: .95rem; }
 .levels { display: grid; gap: .4rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }

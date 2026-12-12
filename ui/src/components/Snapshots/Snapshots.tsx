@@ -60,7 +60,7 @@ function ComparisonTable({ title, label, rows, unit }: { title: string; label: s
 
 export default function Snapshots() {
   const [items, setItems] = useState<Entry[]>([]);
-  const [cursor, loadPage] = useState('');
+  const [request, loadPage] = useState({ cursor: '' });
   const [more, setMore] = useState('');
   const [indexState, setIndexState] = useState('loading');
   const [first, selectFirst] = useState('');
@@ -68,6 +68,7 @@ export default function Snapshots() {
   const [metric, setMetric] = useState<HistoryMetric>('cpu');
   const a = useSnapshot(first), b = useSnapshot(second);
   useEffect(() => {
+    const { cursor } = request;
     const c = new AbortController();
     ddClientRequest(base + (cursor ? '?before=' + encodeURIComponent(cursor) : ''), 'GET', {}, {}, c.signal).then(value => {
       if (!isRecord(value) || !Array.isArray(value.rows) || !value.rows.every(isEntry) ||
@@ -79,7 +80,7 @@ export default function Snapshots() {
       if (!cursor) { selectFirst(rows[1]?.id ?? rows[0]?.id ?? ''); selectSecond(rows.length > 1 ? rows[0]?.id ?? '' : ''); }
     }).catch(() => { if (!c.signal.aborted) setIndexState('error'); });
     return () => c.abort();
-  }, [cursor]);
+  }, [request]);
 
   const containerRows: Row[] = Array.from(new Set([...(a?.members.keys() ?? []), ...(b?.members.keys() ?? [])]), id => {
     const left = a?.members.get(id), right = b?.members.get(id);
@@ -104,7 +105,10 @@ export default function Snapshots() {
       {indexState === 'loading' && <p role="status">Loading snapshots…</p>}
       {indexState === 'error' && <p role="alert">The snapshot index could not be loaded.</p>}
       {indexState === 'ready' && !items.length && <><p>No saved snapshots.</p><a href="#/metrics">Open Metrics to save a snapshot</a></>}
-      {more && <button type="button" disabled={indexState === 'loading'} onClick={() => { setIndexState('loading'); loadPage(more); }}>Older snapshots</button>}
+      {(more || indexState === 'error') && <button type="button" disabled={indexState === 'loading'}
+        onClick={() => { setIndexState('loading'); loadPage({ cursor: more }); }}>
+        {more ? 'Older snapshots' : 'Retry loading snapshots'}
+      </button>}
       {((first && a === undefined) || (second && b === undefined)) && <p role="status">Loading snapshot…</p>}
       {a === null && <p role="alert">First snapshot could not be loaded.</p>}
       {b === null && <p role="alert">Second snapshot could not be loaded.</p>}

@@ -42,12 +42,7 @@
   }
 }
 
-.active {
-  color: whitesmoke;
-  background-color: #123458;
-  border-radius: 7px;
-
-}
+.active { background-color: light-dark(#ddeafb, #263b4c); }
 button.navButton {
   background: transparent;
   border: 0;

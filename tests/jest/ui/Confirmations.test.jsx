@@ -66,25 +66,52 @@ test('confirmed removal is single-use through refresh and a late inventory canno
   expect(request.mock.calls.filter(([args]) => args.method === 'DELETE')).toHaveLength(1);
 });
 
-test.each(['Remove'])('%s image uses the confirmed identity and waits for Docker', async action => {
+test('Remove image uses the confirmed identity and waits for Docker', async () => {
   const mutation = Promise.withResolvers();
   const request = desktopRequest(({ method }) => method === 'GET' ? [image] : mutation.promise);
   const { store } = renderDocketeer(<><Images /><Alert /></>, {
     images: { imagesList: [image], loaded: true, isSaved: false, timeStamp: '' },
   });
-  fireEvent.click(screen.getByRole('button', { name: action + ' image demo/worker' }));
-  const prompt = screen.getByRole('dialog', { name: new RegExp(action.toLowerCase() + ' demo/worker:v2') });
-  if (action === 'Remove') expect(prompt.textContent).toMatch(/def.*all of its local tags/);
+  fireEvent.click(screen.getByRole('button', { name: 'Remove image demo/worker' }));
+  const prompt = screen.getByRole('dialog', { name: /remove demo\/worker:v2/ });
+  expect(prompt.textContent).toMatch(/def.*all of its local tags/);
   fireEvent.click(screen.getByRole('button', { name: 'Remove image' }));
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
-  expect(request.mock.calls[1][0]).toMatchObject(action === 'Remove'
-    ? { method: 'DELETE', url: '/api/docker/image/def' }
-    : { method: 'POST', url: '/api/docker/image/run', data: { imageName: 'demo/worker', tag: 'v2', containerName: 'worker', detached: true } });
+  expect(request.mock.calls[1][0]).toMatchObject({ method: 'DELETE', url: '/api/docker/image/def' });
   expect(store.getState().images.imagesList).toEqual([image]);
   await act(async () => mutation.resolve());
-  expect(screen.getByRole('status').textContent).toMatch(action === 'Run' ? /Started container worker/ : /Completed/);
+  expect(screen.getByRole('status').textContent).toMatch(/Completed/);
   expect(store.getState().images.imagesList).toEqual([]);
-  expect(request).toHaveBeenCalledTimes(action === 'Remove' ? 2 : 3);
+  expect(request).toHaveBeenCalledTimes(2);
+});
+
+test('image removal guidance identifies a container started by ID even after the tag moves', async () => {
+  const id = 'sha256:' + 'd'.repeat(64);
+  desktopRequest(async ({ method, url }) => {
+    if (method === 'DELETE') throw new Error('conflict');
+    return url.endsWith('running?size=0') ? [{ ...worker, Image: 'd'.repeat(12), ImageID: id }] :
+      [{ ...worker, Names: 'replacement', Image: 'demo/worker:v2', ImageID: 'sha256:' + 'e'.repeat(64) }];
+  });
+  const { store } = renderDocketeer(<Alert />);
+  act(() => store.actions.requestConfirmation({ kind: 'image', action: 'remove', id, repository: 'demo/worker', tag: 'v2' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove image' }));
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('Containers referencing this image: worker.');
+  expect(alert.textContent).not.toContain('replacement');
+});
+
+test.each(['sha256:' + 'd'.repeat(64), 'demo/worker:v2'])('image run confirmation requires a local ID (%s)', async id => {
+  const request = desktopRequest(async () => []);
+  const { store } = renderDocketeer(<Alert />);
+  act(() => store.actions.requestConfirmation({ kind: 'image', action: 'run', id, repository: 'demo/worker', tag: 'v2' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Start container' }));
+  if (id.startsWith('sha256:')) {
+    await screen.findByText('Started container worker.');
+    expect(request.mock.calls[0][0].data).toEqual({ imageName: id, containerName: 'worker', detached: true });
+  } else {
+    await screen.findByRole('alert');
+    expect(request).not.toHaveBeenCalled();
+  }
 });
 
 test.each(['Clean up system', 'Close'])('Containers confirms system cleanup (%s)', async choice => {
@@ -230,9 +257,10 @@ test('system prune refreshes Docker metadata for surviving tags and preserves th
 });
 
 test('Containers creates the configured image only after submission', async () => {
+  const id = 'sha256:' + 'd'.repeat(64);
   const start = Promise.withResolvers();
   const request = desktopRequest(({ method, url }) => method === 'POST' ? start.promise :
-    url === '/api/docker/image' ? [{ ID: 'def', Repository: 'demo/worker', Tag: 'v2' }] : []);
+    url === '/api/docker/image' ? [{ ID: id, Repository: 'demo/worker', Tag: 'v2' }] : []);
   renderDocketeer(<><Containers /><Alert /></>, { containers });
   fireEvent.click(screen.getByRole('button', { name: 'Create container from image…' }));
   await screen.findByRole('option', { name: 'demo/worker:v2' });
@@ -248,7 +276,7 @@ test('Containers creates the configured image only after submission', async () =
   expect(dialog.open).toBe(true);
   expect(request.mock.calls.filter(([call]) => call.method === 'POST')).toHaveLength(1);
   expect(request.mock.calls.find(([call]) => call.method === 'POST')[0].data).toEqual({
-    imageName: 'demo/worker:v2', containerName: 'my-worker', detached: true, ports: { host: 8080, container: 80 },
+    imageName: id, containerName: 'my-worker', detached: true, ports: { host: 8080, container: 80 },
   });
   await act(async () => start.resolve());
   expect(screen.getByText('Started container my-worker.')).toBeTruthy();

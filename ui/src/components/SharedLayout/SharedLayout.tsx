@@ -32,7 +32,7 @@ function SharedLayout({ children }: React.PropsWithChildren): React.JSX.Element 
   useEffect(() => () => clearTimeout(hoverTimeout.current), []);
   const menuButton = useRef<HTMLButtonElement>(null);
   const actions = useActions();
-  const route = React.useContext(CurrentPath).replace(/\/+$/, '').toLowerCase();
+  const route = React.useContext(CurrentPath);
 
   const hasAlert = useAppSelector(state => Boolean(state.alerts.notice || state.confirmations.prompt));
 

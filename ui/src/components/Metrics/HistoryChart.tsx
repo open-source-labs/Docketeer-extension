@@ -156,6 +156,9 @@ export default function HistoryChart() {
   const history=measurements?.key===queryKey ? measurements : undefined;
   const rangeFailed=failedKey===queryKey;
 
+  // The API orders sources by last observation. Keep the first selection across refreshes.
+  if (!first && selectedId && scope !== 'linux') selectFirst(selectedId);
+
   useEffect(() => pollVisible(async signal => {
     const summary=await ddClientRequest('/api/docker/monitoring','GET',{},{},signal);
     signal.throwIfAborted();
@@ -186,10 +189,15 @@ export default function HistoryChart() {
   const series=history?.rows.map(({id,...row}) => ({...row,container:scope==='linux'
     ? {id,name:'Docker Engine Linux environment'} : resources.find(resource=>resource.id===id) ?? {id,name:id.slice(0,12)}})) ?? [];
   const choices=resources.map(c=><option key={c.id} value={c.id}>{c.name} ({c.id.slice(0,12)})</option>);
+  for (const id of new Set([selectedId, comparedId])) {
+    if (id && scope !== 'linux' && !resources.some(c => c.id === id)) {
+      choices.push(<option key={id} value={id} disabled>Unavailable ({id.slice(0,12)})</option>);
+    }
+  }
   const definitions=scope==='linux'?linuxMetrics:scope==='interfaces'?{rx:historyMetrics.rx,tx:historyMetrics.tx}:historyMetrics;
   const [label,unit]=isLinuxMetric(metric)?linuxMetrics[metric]:historyMetrics[metric];
   return <>
-    <NativeAlerts report={status.alerts} />
+    <NativeAlerts report={statusFailed ? null : status.alerts} />
     <dl className={styles.summary}>
       <div><dt>Running containers</dt><dd>{status.lastSweep !== null && (status.state === 'current' || status.state === 'partial') ? status.running : 'Unavailable'}</dd></div>
       <div><dt>Observed</dt><dd>{status.observed}</dd></div>

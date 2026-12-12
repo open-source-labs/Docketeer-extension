@@ -17,54 +17,29 @@ export default function RunningContainer({ container, metrics, status, hiddenMet
   const [isOpen, setIsOpen] = useState(false);
   const memberships = Array.isArray(container.Networks) ? container.Networks.join(', ') : container.Networks?.split(',').join(', ');
   const confirm = (action: 'stop' | 'run' | 'remove') =>
-    actions.requestConfirmation({ kind: 'container', action, id: container.ID, name: container.Names });
+    actions.requestConfirmation({ kind: 'container', action, id: container.statsId ?? container.ID, name: container.Names });
 
   return (
-		<div
-			data-container-id={container.ID}
-			className={
-				status === 'running'
-					? styles.containerCard
-					: styles.containerCardStopped
-			}>
-			<div className={styles.containerTextHolder}>
-				<h2 className={styles.textSpacing}>
-					{container.Names}
-				</h2>
-				<div className={styles.flexSpacing}>
-					<p className={styles.textSpacing}>
-						<strong>Image:</strong>{' '}
-						{container.Image}
-					</p>
-					<p className={styles.textSpacing}>
-						<strong>ID:</strong> {container.ID}
-					</p>
+    <div data-container-id={container.ID} className={status === 'running' ? styles.containerCard : styles.containerCardStopped}>
+      <div className={styles.containerTextHolder}>
+        <h2>{container.Names}</h2>
+        <div className={styles.flexSpacing}>
+          <p><strong>Image:</strong> {container.Image}</p>
+          <p><strong>ID:</strong> {container.ID}</p>
           <p><strong>Networks:</strong> {memberships || (container.Networks === undefined ? 'Unavailable' : 'None')}</p>
-					{status === 'running' && (
-						<p>
-							<strong>Running since: </strong>{' '}
-							{container.RunningFor}
-						</p>
-					)}
-					{status === 'stopped' && (
-						<p>
-							<strong>Stopped: </strong>{' '}
-							{container.RunningFor}
-						</p>
-					)}
-				</div>
-			</div>
+          <p><strong>Status:</strong> {container.Status || container.State || 'Unavailable'}</p>
+          {container.RunningFor && <p><strong>Created:</strong> {container.RunningFor}</p>}
+        </div>
+      </div>
 
       {status === "running" && (
-        <div className={styles.containerMetricHolder}>
-          <div className={styles.metricText}>
-            {containerMetrics.filter(({ key }) => !hiddenMetrics.includes(key)).map(({ key, label }) => (
-              <div key={key} className={styles.metricSubtext}>
-                <span>{label}</span>
-                {metrics?.[key] ?? 'Unavailable'}
-              </div>
-            ))}
-          </div>
+        <div className={styles.metricText}>
+          {containerMetrics.filter(({ key }) => !hiddenMetrics.includes(key)).map(({ key, label }) => (
+            <div key={key} className={styles.metricSubtext}>
+              <span>{label}</span>
+              {metrics?.[key] ?? 'Unavailable'}
+            </div>
+          ))}
         </div>
       )}
       <div className={styles.buttonHolder}>

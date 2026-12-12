@@ -47,6 +47,14 @@ test('a partially queried batch creates a gap between checked batches, including
   expect(chart.changes).toEqual([0,null,null]);
 });
 
+test('saved unsupported scans keep the package match count unavailable', async () => {
+  desktopRequest(async () => ({ records: [{ comparable: false, _id: 'unsupported', timeStamp: stamp,
+    imagesList: [{ ID: 'worker', coverage: 'unsupported', Vulnerabilities: {} }] }], next: null }));
+  render(<CompareModal onClose={() => {}} />);
+  expect(await screen.findByText(/Package matches unavailable/)).toBeTruthy();
+  expect(screen.getByRole('row', { name: 'worker Unsupported —' })).toBeTruthy();
+});
+
 test('finished image queries remain chartable across two partial saves', async () => {
   const mixed = history.slice(0,2).map(row => ({ ...row, comparable:false,
     failedImages:[{ID:'missing',reason:'Scanner ran out of memory.'}],
