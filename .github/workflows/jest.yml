@@ -21,7 +21,6 @@ jobs:
       - run: npm run test:proxy && npm run test:compose
       - run: python3 -B tests/integration/package-archive.py
   package:
-    if: github.event_name == 'workflow_dispatch'
     name: Native Linux package · ${{ matrix.arch }}
     strategy:
       fail-fast: false
