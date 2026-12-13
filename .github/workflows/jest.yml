@@ -57,7 +57,7 @@ jobs:
       - name: Scan the exact native production image with a fresh security database
         run: |
           docker image save -o "$RUNNER_TEMP/qualification.tar" docketeer-fixture:ci
-          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+          docker run --rm --user "$(id -u):$(id -g)" --read-only --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp --tmpfs /db:rw,noexec,nosuid,nodev,size=6g \
             --mount "type=bind,src=$RUNNER_TEMP/qualification.tar,dst=/subject.tar,readonly" \
             -e GRYPE_DB_CACHE_DIR=/db -e GRYPE_DB_VALIDATE_AGE=true -e GRYPE_DB_MAX_ALLOWED_BUILT_AGE=120h -e GRYPE_CHECK_FOR_APP_UPDATE=false \
