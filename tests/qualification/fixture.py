@@ -16,7 +16,7 @@ def docker(*args, data=None):
     return subprocess.run(['docker', *args], input=data, stdout=subprocess.PIPE, check=True).stdout
 
 
-def wait(check, seconds=60):
+def wait(check, seconds=60, *, interval=0.5):
     deadline = time.monotonic() + seconds
     while True:
         try:
@@ -27,7 +27,7 @@ def wait(check, seconds=60):
             pass
         if time.monotonic() >= deadline:
             raise AssertionError('service readiness timed out')
-        time.sleep(0.5)
+        time.sleep(interval)
 
 
 class Fixture(ExitStack):

@@ -147,7 +147,8 @@ def check(app_image, subject, interrupted, cancelled=False, patched=None, unsupp
                 if client.poll() is None: client.kill();client.wait()
         thread=threading.Thread(target=scanning,daemon=True)
         thread.start()
-        state=wait(job,20)
+        # A small image can finish scanning between the default half-second polls.
+        state = wait(job, 20, interval=0.05)
         active=state['Id']
         assert state['Image']==parent_image and state['Config']['Cmd'][-1]==archive
         assert all('QUALIFICATION_SECRET' not in s for s in state['Config']['Env'])
