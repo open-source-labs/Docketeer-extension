@@ -1,0 +1,8 @@
+.primaryButton { composes: iconAction from '../DialogSurface.module.css'; }
+.primaryButton img { width: 1.3rem; height: 1.3rem; }
+.modalContent { composes: centered from '../DialogSurface.module.css'; }
+.modalHeader { composes: header from '../DialogSurface.module.css'; }
+.modalBody { padding: 1rem 1.25rem; display: grid; gap: .55rem; }
+.checkboxItem { display: flex; gap: .5rem; align-items: center; }
+.modalFooter { padding: 1rem 1.25rem; display: flex; justify-content: flex-end; gap: .5rem; border-top: 1px solid #677481; }
+.submitButton { composes: primary from '../DialogSurface.module.css'; }

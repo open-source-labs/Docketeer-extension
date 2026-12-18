@@ -1,0 +1,11 @@
+.panel { composes: centered from '../DialogSurface.module.css'; }
+.header { composes: header from '../DialogSurface.module.css'; }
+.primary { composes: primary from '../DialogSurface.module.css'; }
+.form { padding: 1rem 1.25rem; }
+.form fieldset { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: .8rem; }
+.form label { display: grid; gap: .3rem; font-weight: 600; }
+.form input, .form select { min-width: 0; border: 1px solid #8996a4; border-radius: .4rem; padding: .5rem; font: inherit; }
+.form footer { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
+.form input, .form select { background: light-dark(#f5f8fc, #202a33); color: var(--surface-text); width: 100%; }
+.form footer { border-top: 1px solid #64717e; padding-top: .85rem; }
+.form [role=alert] { color: light-dark(#943149, #ffc2ce); margin-top: .75rem; }

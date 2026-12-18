@@ -1,200 +1,60 @@
-import React, { useEffect, useRef } from 'react';
-import styles from './GraphModal.module.scss';
-import { useAppSelector } from '../../../reducers/hooks';
-import { ScanObject } from '../../../../ui-types';
-import { Chart as ChartJS, ArcElement, ActiveElement, Tooltip as ChartToolTip, Legend } from 'chart.js';
-import { Pie } from 'react-chartjs-2';
-import { Tooltip, IconButton } from '@mui/material';
-import InfoIcon from '@mui/icons-material/Info';
-import Zoom from '@mui/material/Zoom';
-import { ChartData } from 'chart.js/auto';
-import ChartDataLabels from 'chartjs-plugin-datalabels';
-
-/* React-Chartjs-2 doc:
-  https://react-chartjs-2.js.org/
-	https://www.chartjs.org/docs/latest/
-  register globally to render as component!
- */
-ChartJS.register(ArcElement, ChartToolTip, Legend, ChartDataLabels);
+import { useState } from 'react';
+import styles from './GraphModal.module.css';
+import type { ImageType, EverythingObj } from '../../../../../types';
+import { severityGroups, isSeverity } from '../../../../../backend/contracts/scan';
+import { totalCounts } from '../../../models/scans/severityCounts';
+import { severityPalette } from '../../../models/scans/severityPalette';
 
 interface GraphModalProps {
-  trigger: boolean;
-  setTrigger: (value: boolean) => void;
-  index: number;
-  setModalToggler: (boolean) => void;
-  toggleDropdown: (string) => void;
+  image: ImageType;
+  onDetails: (severity: keyof EverythingObj) => void;
 }
 
-const GraphModal = ({
-  trigger,
-  setTrigger,
-  index,
-  setModalToggler,
-  toggleDropdown,
-}: GraphModalProps): React.JSX.Element => {
-  const modalRef = useRef<HTMLDivElement>(null);
-  const scanName: string | boolean =
-    useAppSelector((state) => state.images.imagesList[index].ScanName) || false;
-  const vulList: ScanObject = useAppSelector(
-    (state) => state.images.imagesList[index].Vulnerabilities
-  );
-  const top3ObjFromStore: object | boolean =
-		useAppSelector((state) => state.images.imagesList[index].Top3Obj) || false;
-
-  // Calculation for Pie Chart
-  const levels: string[] = Object.keys(vulList ?? {});
-  const dataVul: number[] = Object.values(vulList ?? {});
-  const total: number = dataVul.reduce((acc, cur) => acc + cur, 0);
-  const percentArr: string[] = dataVul.map(
-    (value) => ((value / total) * 100).toFixed(2) + "%"
-  );
-
-  // Pie Chart Configuration
-  const options: object = {
-		onClick: (event: MouseEvent, elements: ActiveElement[]) => {
-			if (elements.length > 0) {
-				const index = elements[0].index;
-				const label = levels[index];
-				toggleDropdown(label.toLowerCase());
-				setModalToggler(true);
-				setTrigger(false);
-			}
-		},
-		plugins: {
-			legend: {
-				labels: {
-					font: {
-						size: 30,
-					},
-					color: 'white',
-				},
-			},
-			datalabels: {
-				display: true,
-				color: 'white',
-				font: {
-					size: 25,
-				},
-				formatter: (value, ctx) => {
-					const total = ctx.dataset.data.reduce((acc, cur) => acc + cur);
-					const percent = (value / total) * 100;
-					return `${Math.round(percent)}%`;
-				},
-			},
-			tooltip: {
-				callbacks: {
-					title: (ctx) => `Top 3 Packages ${ctx[0].label}`,
-					label: (ctx) => {
-						const top3Obj = top3ObjFromStore[ctx.label.toLowerCase()];
-						return [`-------------------------------------`]
-							.concat(
-								top3Obj.map(
-									(el: [string, number], i: number) =>
-										`${i + 1}. ${el[0]} (${el[1]})`
-								)
-							)
-							.concat([`-------------------------------------`]);
-					},
-					footer: (ctx) => `Click for full table!`,
-				},
-				titleFont: {
-					size: 25,
-				},
-				bodyFont: {
-					size: 20,
-				},
-				backgroundColor: '#000f1c',
-				borderWidth: 2,
-				borderColor: (ctx) => {
-					const dataIndex = ctx.tooltip.dataPoints[0].dataIndex;
-					const datasetIndex = ctx.tooltip.dataPoints[0].datasetIndex;
-					return ctx.tooltip.chart.data.datasets[datasetIndex].borderColor[
-						dataIndex
-					];
-				},
-				borderStyle: 'solid',
-			},
-		},
-	};
-
-  // Pie chart props
-  const data: ChartData<'pie'> = {
-		labels: levels,
-		datasets: [
-			{
-				label: 'Count: ',
-				data: dataVul,
-				backgroundColor: [
-					'rgba(255, 99, 132, 0.2)',
-					'rgba(54, 162, 235, 0.2)',
-					'rgba(255, 206, 86, 0.2)',
-					'rgba(75, 192, 192, 0.2)',
-					'rgba(153, 102, 255, 0.2)',
-					'rgba(255, 159, 64, 0.2)',
-				],
-				borderColor: [
-					'rgba(255, 99, 132, 1)',
-					'rgba(54, 162, 235, 1)',
-					'rgba(255, 206, 86, 1)',
-					'rgba(75, 192, 192, 1)',
-					'rgba(153, 102, 255, 1)',
-					'rgba(255, 159, 64, 1)',
-				],
-				borderWidth: 2,
-			},
-		],
-	};
-
-  const handleClickOutside = (event: MouseEvent): void => {
-    if (modalRef.current && !modalRef.current.contains(event.target as Node)) {
-      setTrigger(false);
-    }
-  };
-
-  useEffect(() => {
-    if (trigger) {
-      document.addEventListener("mousedown", handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-    };
-  }, [trigger, setTrigger]);
-  
-
-  return trigger ? (
-		<div className={styles.popup} ref={modalRef}>
-			<div className={styles.popupInner}>
-				<div className={styles.header}>
-					<h2 className={styles.popuptitle}>{scanName}</h2>
-					{/* close button */}
-					<button className={styles.closeBtn} onClick={() => setTrigger(false)}>
-						x
-					</button>
-				</div>
-				<Tooltip
-					title='Click for Severity Table Info!'
-					placement='right'
-					arrow
-					TransitionComponent={Zoom}>
-					<IconButton style={{ position: 'absolute', top: '10vh' }}>
-						<InfoIcon />
-					</IconButton>
-				</Tooltip>
-				{/* PIE CHART*/}
-				<div className={styles.graphContainer}>
-					<div className={styles.pieCanvas}>
-						<Pie
-							data={data}
-							options={options}
-							plugins={[ChartDataLabels]}
-						/>
-					</div>
-				</div>
-			</div>
-		</div>
-	) : (
-		<></>
-	);
-};
-
-export default GraphModal;
+export default function GraphModal({ image, onDetails }: GraphModalProps) {
+  const counts = image.Vulnerabilities ?? {};
+  // Each slice follows its severity even when some levels have no matches.
+  const levels = Object.keys(counts).filter(isSeverity);
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [active, setActive] = useState<string>();
+  const total = totalCounts(counts);
+  const visible = levels.filter(level => !hidden.has(level) && counts[level]);
+  const sum = visible.reduce((n, level) => n + counts[level]!, 0);
+  const labels: { x: number; y: number; width: number }[] = [];
+  let accumulated = 0;
+  return <div className={styles.graphContainer}><div className={styles.pieCanvas}>
+    <div className={styles.legend}>{levels.map(level => <button key={level} type="button"
+      aria-pressed={!hidden.has(level)} onClick={() => setHidden(previous => {
+        const next = new Set(previous);
+        if (next.has(level)) next.delete(level); else next.add(level);
+        return next;
+      })}><span style={{background:severityPalette[level]}} />{level}</button>)}</div>
+    <svg className={styles.pie} viewBox="-102 -102 204 204" role="group" aria-label="Vulnerabilities by severity">
+      {visible.map(level => {
+        const start = accumulated / sum * 2 * Math.PI;
+        accumulated += counts[level]!;
+        const end = accumulated / sum * 2 * Math.PI;
+        const mid = (start + end) / 2;
+        const percentage = Math.round(100 * counts[level]! / total) + '%';
+        const x = 50*Math.sin(mid), y = -50*Math.cos(mid), width = percentage.length*6;
+        const showLabel = labels.every(other => Math.abs(other.x-x) > (other.width+width)/2 || Math.abs(other.y-y)>12);
+        if (showLabel) labels.push({x,y,width});
+        const group = severityGroups.find(([name]) => name === level)![1];
+        const path = visible.length === 1 ? 'M0 -100a100 100 0 1 1 0 200a100 100 0 1 1 0 -200Z' :
+          `M0 0L${100*Math.sin(start)} ${-100*Math.cos(start)}A100 100 0 ${end-start>Math.PI ? 1 : 0} 1 ${100*Math.sin(end)} ${-100*Math.cos(end)}Z`;
+        return <g key={level} role="button" tabIndex={0} aria-label={level+' '+percentage}
+          onPointerEnter={() => setActive(level)} onPointerLeave={() => setActive(undefined)}
+          onFocus={() => setActive(level)} onBlur={() => setActive(undefined)}
+          onClick={() => onDetails(group)} onKeyDown={e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onDetails(group); }
+          }}>
+          <path d={path} fill={severityPalette[level]} stroke="#192330" strokeWidth="1.2" />
+          {showLabel && <text x={x} y={y} dominantBaseline="middle" textAnchor="middle">{percentage}</text>}
+        </g>;
+      })}
+    </svg>
+    {visible.map(level => active === level && <div key={level} className={styles.tooltip}
+      style={{borderColor:severityPalette[level]}}><strong>{level}</strong>
+      {image.Top3Obj?.[severityGroups.find(([name]) => name === level)![1]]?.map(([name,count],i) =>
+        <div key={i}>{i+1}. {name} ({count})</div>)}</div>)}
+  </div></div>;
+}

@@ -1,375 +1,55 @@
-<!-- Improved compatibility of back to top link: See: https://github.com/othneildrew/Best-README-Template/pull/73 -->
-
-<a name="readme-top"></a>
-
-<!-- PROJECT SHIELDS -->
-<!--
-*** I'm using markdown "reference style" links for readability.
-*** Reference links are enclosed in brackets [ ] instead of parentheses ( ).
-*** See the bottom of this document for the declaration of the reference variables
-*** for contributors-url, forks-url, etc. This is an optional, concise syntax you may use.
-*** https://www.markdownguide.org/basic-syntax/#reference-style-links
--->
-
-
-<div align="center" width="100%">   
-            
-[![Contributors][contributors-shield]][contributors-url]
-[![Forks][forks-shield]][forks-url]
-[![Stargazers][stars-shield]][stars-url]
-[![Issues][issues-shield]][issues-url]
-[![MIT License][license-shield]][license-url]
-[![LinkedIn][linkedin-shield]][linkedin-url]
-            
-</div>
-            
-<!-- PROJECT LOGO -->
-
-
-<!-- PROJECT LOGO -->
-<br />
-<div align="center">
-  <a href="https://github.com/open-source-labs/Docketeer">
-    <img src="assets/extended-dark.png" alt="Logo" width="550" height="auto">
-  </a>
-  <br />
-  <a href="https://docketeer.io/"><strong>https://docketeer.io/</strong></a><br>
-   <br /> 
-  <p align="center">
-  Docketeer is a developer-friendly application that provides a single interface for container and network management as well as metric visualization.  
-    <br />
-    <br />
-    <a href="https://github.com/open-source-labs/Docketeer"><strong>Docketeer Web App</strong></a><br />
-    <br />
-    <a href="https://github.com/open-source-labs/Docketeer/issues">Report Bug</a>
-    ·
-    <a href="https://github.com/open-source-labs/Docketeer/issues">Request Feature</a>
-  </p>
-</div>
-
-<br />
-<!-- TABLE OF CONTENTS -->
-
-
-## Table of Contents
-
-  <ol>
-    <li>
-    <a href="#about-the-project">About Docketeer</a></li>
-    <li><a href="#features">Features</a></li>
-    <li><a href="#installation">Installation</a></li>
-    <li><a href="#documentation">Documentation</a></li>
-    <li><a href="#demo">Demo</a></li>
-    <li><a href="#contributing">Contributing</a></li> 
-    <li><a href="#license">License</a></li>
-  </ol>
-
-<!-- ABOUT THE PROJECT -->
-
-## About The Project     
-</div>
-
-Docketeer is an open source initiative comprised of contributions from dozens of talented and passionate software engineers. Our application provides a simple interface to manage Docker resources & visualize both host and container metrics. Docketeer is a containerized application that can be deployed alongside your application cluster with hardly any effort. To learn more about Docketeer and how to get started, continue reading!
-<!-- FEATURES -->
-
-## Features
-
-- Docketeer is a Docker developer tool that's available as an open-source project on GitHub or as an extension on Docker Desktop.
-- It aims to simplify the development process for projects that use Docker containers.
-- Visualize and compare previously saved health metric snapshots to offer users a comprehensive understanding of historical performance.
-- Allows you to filter through both your running and stopped container logs.
-- Provides image vulnerability data for each image for enhanced understanding of the security of used images
-- Docketeer provides an easy-to-use GUI for managing Docker containers, images, and networks.
-- With Docketeer, developers can quickly start, stop, and delete containers, as well as manage run Docker images.
-- Docketeer offers the ability to create, delete, and attach containers to networks.
-- It's a community-maintained project, with frequent updates and bug fixes.
-- Docketeer is licensed under the MIT license, meaning it can be used and modified freely, even for commercial projects.
-- Read, modify, and save Prometheus configurations all within the extension
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-### What's New in Version 20.0.0?
+# Docketeer
 
-| New Features                                                                                                                                     | Status    |
-|---------------------------------------------------------------------------------------------------------------------------------------------|-----------|
-| Setup an error catch to alert Users of errors that are in the Docker Container Log.                                                         | ✅        |
-| Optimize frontend rendering performance with lazy loading to reduce initial bundle size and eliminating redundant re-renders.               | ✅        |   
-| Complete update of all dependencies. Docketeer v20.0.0 is now fully compatible with Docker Desktop v4.40 as of 04/16/25.                    | ✅        |
-| Improved frontend styling and global styling making it easier to make future improvements                                                 | ✅        |
+![Docketeer](assets/extended-dark.png)
 
-- ✅ = Ready to use
+Docketeer brings container logs, resource usage and image scans together in Docker Desktop. You can also start containers, manage their networks and see which containers use a volume.
 
+**Upgrading from Docketeer 20?** [Back up your data](docs/Storage.md#moving-from-docketeer-2000) before you click **Update**. Docketeer 21 starts with empty history.
 
-| In Development                                                                                                                                    | Status    |
-|---------------------------------------------------------------------------------------------------------------------------------------------|-----------|
-| CI/CD pipeline for Docketeer repo.                                                                                                          | ⏳        |
-| Improve test coverage with additional unit tests and integration tests.                                                                     | ⏳        |
-| Optimize frontend rendering performance with lazy loading to reduce initial bundle size and eliminating redundant re-renders.               | ⏳        |
-| Add support for more advanced Docker features, like multi-stage builds or Docker secrets, to expand the capabilities of Docketeer.          | ⏳        |
-| Add the ability to control Docker containers deployed in AWS.                                                                               | ⏳        |
-| Develop aggregation service to collect and cache data from prometheus data sources.                                                         | ⏳        |
-| Implement endpoint scraping of any kubernetes cluster running prometheus. ([Read more](/docs/dev/features/Configuration(Alpha).md))         | ⏳        |
-| Work on improving the connect/disconnect button under networks button in Containers Tab.                                                    | ⏳        |
-| Adding additional key metrics to the snapshot functionality.                                                                                | ⏳        |
-| Implement functionality that alerts users when certain metrics reach critical threshold.                                                    | ⏳        |
-| Add functionality to load previously saved Prometheus configurations to the current container                                               | ⏳        |
-| Reduce memory consumption of the application                                                                                                | ⏳        |
+[View screenshots](docs/screenshots/README.md) · [Report a security issue](SECURITY.md)
 
-- ⏳ = In progress
+## Get started
 
-See the [Known Issues Docs](/docs/KnownIssues.md) for a list of known issues.
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-<!-- INSTALLATION -->
+This guide covers Docketeer 21. Check which version Docker Desktop offers in the Extensions Marketplace, or [run the development application](#run-the-development-application) from source.
 
+- **Scan your images.** Docketeer opens on **Images**. Choose **Scan all images**, then **Save scan** to keep the results from every page. Open **Scan history** to compare two scans.
+- **Start a container.** On **Containers**, choose **Create container from image**. Docketeer uses the ID of the local image you selected, even if its tag changes. If startup fails, check whether Docker already created the container or another process is using the port before you retry.
+- **Compare resource usage.** Open **Metrics** and choose **Save native snapshot**. Once you’ve saved two snapshots, open **Snapshots** from the menu to compare them.
 
-## 🚀 Installation Guide for Docketeer v20.0.0
+To manage an installed extension, open **Extensions → Manage** in Docker Desktop.
 
-Docketeer is a Docker Desktop Extension for real-time container monitoring using Prometheus, Grafana, and cAdvisor. With updated dependencies, Docketeer v20.0.0 is now compatible with Docker Desktop v4.40 as of 04/18/25.
+[What changed in Docketeer 21](docs/changelogs/docketeer21notes.md) · [Performance and footprint](docs/Modernization.md#measured-impact)
 
----
+## Monitoring, scanning and storage
 
-### ✅ Prerequisites
+**What do the charts measure?** CPU and memory readings describe the Linux environment where Docker runs. The disk alert tracks the filesystem that holds Docketeer’s data. Gaps and **Unknown** values mean a reading is missing or out of date. Docketeer still checks for alerts if it can’t save a reading.
 
-1. **Install Docker Desktop**
-   - [Download Docker Desktop](https://www.docker.com/products/docker-desktop/)
-   - Follow the install steps for macOS or Windows.
-   - Verify installation:
-     ```bash
-     docker --version
-     ```
-   - Latest stable version of Docker Desktop is 4.40
----
+**What leaves my machine during a scan?** A temporary worker finds packages in your image without network access or access to the Docker socket. When you start an online scan, Docketeer sends package names, versions and ecosystems to Google OSV. A forced rescan checks the advisories again and may reuse the verified package list. Check the coverage summary because discovery can miss standalone binaries such as BusyBox and CPython.
 
-## 🧩 Install Docketeer as an Extension
+**How long does Docketeer keep my data?** Saved scans and snapshots don’t expire. Monitoring history does. [Back up your project’s SQLite volume](docs/Storage.md) before uninstalling Docketeer.
 
-1. Open Docker Desktop.
-2. Go to the **Extensions** tab.
-3. Search for `Docketeer`.
-4. Click **Install**.
+To enable email alerts, set `DOCKETEER_EMAIL_ALERTS=true` and supply `ALERT_EMAIL_RECIPIENTS`, `MAILTRAP_TOKEN` and `MAILTRAP_SENDER_EMAIL` privately. You can also set `MAILTRAP_SENDER_NAME`.
 
-> For local development or contributing, follow the steps below.
-<li><a href="#documentation">Documentation</a></li>
----
+## Run the development application
 
-## 🛠 Local Development: Browser Mode
+You’ll need Docker Desktop or a local Linux Docker Engine with Compose and Buildx.
 
-### 🔧 1. Enable Docker Extension Developer Mode
+1. Run `make browser-dev` from the repository root and open [localhost:4000](http://localhost:4000).
+2. Run `make browser-logs` and look for **Browser token file**. In a private terminal, replace the example path below with the full path from the latest startup log.
 
-- Open Docker Desktop → **Settings > Extensions** → Disable `Allow only extensions distributed through the Docker Marketplace`
+   ```sh
+   docker compose -p docketeer-modern-browser -f extension/docker-compose-browser.yaml exec -T docketeer cat /tmp/PATH_FROM_CURRENT_STARTUP_LOG
+   ```
 
-<img alt="Docker Settings" src="./assets/DockerSettings_v20.png" width="750" height="auto">
----
+3. Paste the token into the **Connect** dialog. Anyone with the token can control the mounted Docker Engine. Leave **Remember this browser** unchecked on shared machines because it saves the token in local storage. You’ll need a new token after each backend restart.
 
-### 🌐 2. Run Docketeer in Browser Mode
+Both ports listen on loopback. Port 4000 serves the UI and forwards API requests to the authenticated backend on port 3000. When you’re done, run `make browser-down` to stop the project and keep its data volume.
 
-This will launch the full environment (frontend, backend, Postgres, Prometheus, Grafana, cAdvisor, etc.)
+To build the extension, choose an unused local image tag and run `make build-prod IMAGE=your-local-image:dev`.
 
-#### To run clean with no cache:
+**Run only trusted builds.** Even a read-only Docker socket mount grants control over the Engine. Docketeer uses only the mounted local Engine and rejects unsupported context, host or TLS settings. If you lose the connection during a destructive operation, check Docker before trying again.
 
-```bash
-make browser-new
-```
-
-- Docketeer UI → `http://localhost:4000`
-- Grafana → `http://localhost:49155`
-- Prometheus → `http://localhost:49156`
-- cAdvisor → `http://localhost:49158`
-
----
-
-### 🛑 3. Power Down
-
-Stop and clean up all containers and volumes in Docker Desktop first before running ' make browser-down'
-
-Run in terminal:
-
-```bash
-make browser-down
-```
-
-This will clear all dangling resources
-
-Run in terminal:
-
-```bash
-make pruneAll
-```
-
----
-
-### ⚠️ Troubleshooting (e.g. Vite package not found)
-
-If connnection to docker daemon is lost, may have to restart computer for a full reset. But, try running this sequence of Makefile commands
-
-Run in terminal:
-```bash
-make browser-down
-```
-
-Run in terminal:
-```bash
-make pruneAll
-```
-
-Check Docker Desktop to make sure Containers, Images, Volumes, Builds are cleared. If not cleared may have to quit and re-open Docker Desktop.
-
-Run in terminal:
-```bash
-make browser-new
-```
----
-
-## 📦 Running the Docker Desktop Extension
-
-
-### 🧩 1. Install the extension locally
-
-```bash
-make extension-dev
-```
-
-
-### 🛑 3. Uninstall Extension
-
-Run in terminal:
-```bash
-make remove-dev-extension
-```
-
-Run in terminal:
-```bash
-make pruneAll
-```
----
-
-## Documentation
-For more details, please read the ***docs*** folder, which covers the following:
-
-- [API](./docs/api/openapi.yml) 
-- Changelogs (V14-V20)
-  - [v14.0.0](./docs/changelogs/docketeer14.notes.md)
-  - [v15.0.0](./docs/changelogs/docketeer15.notes.md)  
-  - [v16.0.0](./docs/changelogs/docketeer16.notes.md)  
-  - [v17.0.0](./docs/changelogs/docketeer17.notes.md)  
-  - [v18.0.0](./docs/changelogs/docketeer18.notes.md)  
-  - [v19.0.0](./docs/changelogs/docketeer19.notes.md)   
-  - [v20.0.0](./docs/changelogs/docketeer20.notes.md)   
-- Features 
-  - [Configuration.md](./docs/features/Configuration(Alpha).md)
-  - [Models.md](./docs/features/Models.md) 
-
-Helpful Development Documents
-
-- [DevGettingStarted.md](./docs/DevGettingStarted.md)
-- [DevWorkingWithGrafana.md](./docs/DevWorkingWithGrafana.md)
-- [KnownIssues.md](./docs/KnownIssues.md)
-
-When you are ready to launch, make sure to follow the instructions under [Makefile](Makefile).
-
-
-<br />
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-## 🗂 Project Structuring
-- [Dev Getting Started](./docs/DevGettingStarted.md)
-- [Makefile](/Makefile)
-
-| File                          | Purpose                                        |
-|-------------------------------|------------------------------------------------|
-| `docker-compose-browser.yaml` | Full browser-mode dev environment              |
-| `docker-compose-dev.yaml`     | Minimal extension test in dev mode             |
-| `docker-compose-prod.yaml`    | Production-ready extension deployment config   |
-| `dockerfile.dev`              | Dockerfile for dev builds (hot reload support) |
-| `dockerfile.prod`             | Dockerfile for production extension build      |
-| `Makefile`                    | CLI automation: build, run, down, clean        |
-
----
-
-
-<br/>
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-<br />
-
-
-## Demo
-
-  <div align="center">
-    <p>Navigation</p>
-    <img alt="Navigation" src="./assets/Navigation_v20.gif" width="1000" height="auto">
-    <p>Container Page:</p>
-    <img alt="Containers Page" src="./assets/ContainersFilters_v20.gif" width="1000" height="auto">
-    <p align="right">(<a href="#readme-top">back to top</a>)</p>
-    <p>Image Page:</p>
-    <img alt="Image Page" src="./assets/Images_v20.gif" width="1000" height="auto">
-    <p>Snapshot Metrics:</p>
-    <img alt="Snapshot Metrics" src="./assets/SnapshotMetrics_v20.gif" width="1000" height="auto">
-    <p align="right">(<a href="#readme-top">back to top</a>)</p>
-    <p>Container Metrics Page:</p>
-    <img alt="Container Metrics Page" src="./assets/ContainersMetrics_v20.gif" width="1000" height="auto">
-    <p>Process Logs:</p>
-    <img alt="Process Logs" src="./assets/ProcessLogs_v20.gif" width="1000" height="auto">
-    <p align="right">(<a href="#readme-top">back to top</a>)</p>
-    <p>Kubernetes Page (In Development):</p>
-    <img alt="Kubernates Metrics Page" src="./assets/KubernetesClusterHealthMetrics_v20.gif" width="1000" height="auto">
-    <p>Network:</p>
-    <img alt="Network" src="./assets/Network_v20.png" width="1000" height="auto">
-    <p align="right">(<a href="#readme-top">back to top</a>)</p>
-    <p>Configuration Page:</p>
-    <img alt="Configuration Page" src="./assets/Configurations_v20.png" width="1000" height="auto">
-  </div>
-<br />
-
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-## <b>Read More</b>
-- [Docketeer XX: Foundation Restoration](https://medium.com/@docketeer/docketeer-xx-foundation-restoration-5c8820afa836)
-- [Docketeer XIX: New Features in Uncharted Seas](https://medium.com/@ellissong/docketeer-xix-new-features-in-uncharted-seas-3baf72099488)
-- [Docketeer XVIII: A Whale of An Improvement](https://medium.com/@docketeerxii/announcing-docketeer-18-0-a-whale-of-an-improvement-67282fbbbe61)
-- [Docketeer XVII: Transforming with Security](https://medium.com/@docketeerxii/docketeer-xvii-transforming-with-security-45cd06da061d)
-- [Docketeer XVI: The Journey Continues](https://medium.com/@docketeerxii/introducing-docketeer-xvi-the-journey-continues-f34fc5bf7749)
-- [Docketeer XV: Navigating the Seas of Docker with Docketeer v15](https://medium.com/@christiandoescoding/navigating-the-seas-of-docker-with-docketeer-v15-0-ad5bd9540d14)
-- [Docketeer XIV: Coming Home](https://medium.com/@grantschussler/docketeer-xiv-coming-home-6eb011990a34)
-- [Docketeer XIII: A Tool for Docker!](https://medium.com/@michael_kwon_liu/docketeer-a-tool-for-docker-273793014eb0)
-- [Docketeer XII: Now Ready for Launch!](https://medium.com/@jaenixlee/docketeer-xii-now-ready-for-launch-d06e8f26cd0f)
-- [Introducing Docketeer XI | The Latest Version Ready for Takeoff with a Splash!](https://medium.com/@saadh123/introducing-docketeer-xi-the-latest-version-ready-for-takeoff-with-a-splash-d5f40eacb29d)
-- [Enjoy the sleek new look of Docketeer X](https://medium.com/@ajschmidt225/enjoy-the-sleek-new-look-of-docketeer-x-34c1ccf8bb2b)
-- [Docketeer is here to make a splash!](https://medium.com/@garima41/docketeer-9-0-is-here-to-make-a-splash-134336923d3d)
-- [Docketeer is here! You’re WHALEcome!](https://medium.com/@dfeldman24/docketeer-5-0-is-here-youre-whalecome-6f9d72ec3b58)
-- [Docketeer! What's new?](https://medium.com/@hultzentre/docketeer-5-0-whats-new-358a5f107ac4)
-- [Docketeer: An Innovative Tool to Manage Docker Containers](https://griffinsilver.medium.com/docketeer-3-0-an-innovative-tool-to-manage-docker-containers-723ea5be6220a)
-- [Whale Hello There, Docketeer 4.0 is Here!](https://msscloudy.medium.com/whale-hello-there-docketeer-4-0-is-here-b78bd9d1df01)
-- [Our Journey Building Docketeer](https://betterprogramming.pub/our-journey-building-docketeer-an-open-source-docker-container-monitoring-and-visualization-tool-fb6c26d8908a)
-
-<br />
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-## Show Your Support
-
-Please ⭐️ this project if you found it helpful, thank you!
-<br />
-
-<!-- CONTRIBUTING -->
-
-## Contributing
-
-Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
-
-If you have a suggestion that would make this better, please fork the repository and create a pull request. You can also simply open an issue describing your contribution.
-Don't forget to give the project a star! Thanks again!
-
-1. Fork the project and clone onto your local machine
-3. Create your Feature Branch (`git checkout -b feature/NewFeatureName`)
-4. Commit your Changes (`git commit -m '(feature/bugfix/style/etc.): [commit message here]'`)
-5. Push to the Branch (`git push origin feature/NewFeatureName`)
-6. Open a Pull Request
-7. Create an issue on GitHub (as mentioned above!)
-
-Read our [contributing guide](https://github.com/open-source-labs/Docketeer/blob/master/CONTRIBUTING.md) for more information on how to purpose bugfixes and improvements to Docketeer.
-
-Need ideas for improvement? Check our [known issues](/docs/KnownIssues.md) for possible improvements / fixes!
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
+[Verification](docs/Testing.md) · [Packaging](docs/Packaging.md) · [API](docs/api/openapi.yml) · [Historical changelogs](docs/changelogs)
 
 ## Contributors
 
@@ -390,7 +70,7 @@ Need ideas for improvement? Check our [known issues](/docs/KnownIssues.md) for p
 - Giovanni Morales Cortes [@GiovanniCortes19](https://github.com/GiovanniCortes19) | [Linkedin](https://www.linkedin.com/in/giovanni-cortes/)
 - Jade Chan [@JadeChan03](https://github.com/JadeChan03) | [Linkedin](https://www.linkedin.com/in/jade-melissa-chan/)
 - Jessica Grant [@jessicarobyn10](https://github.com/jessicarobyn10) | [Linkedin](https://www.linkedin.com/in/jessicargrant/)
-- Robin Zhang [@yuchen-z](https://github.com/yuchen-z) | [Linkedin](www.linkedin.com/in/yuchen-robin-zhang)
+- Robin Zhang [@yuchen-z](https://github.com/yuchen-z) | [Linkedin](https://www.linkedin.com/in/yuchen-robin-zhang)
 - Dan Lin [@DanLin91](https://github.com/DanLin91) | [Linkedin](https://www.linkedin.com/in/danlin91/)
 - Kadir Gundogdu [@kadirgund](https://github.com/kadirgund) | [Linkedin](https://www.linkedin.com/in/kadirgund/)
 - Minchan Jun [@MinchanJun](https://github.com/MinchanJun) | [Linkedin](https://www.linkedin.com/in/minchan-jun/)
@@ -465,21 +145,4 @@ Need ideas for improvement? Check our [known issues](/docs/KnownIssues.md) for p
 
 ## License
 
-Distributed under the MIT License. See [License](/LICENSE) for more information.
-<p align="right">(<a href="#readme-top">back to top</a>)</p>
-
-
-
-[contributors-shield]: https://img.shields.io/github/contributors/open-source-labs/Docketeer.svg?style=for-the-badge
-[contributors-url]: https://github.com/open-source-labs/Docketeer/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/open-source-labs/Docketeer.svg?style=for-the-badge
-[forks-url]: https://github.com/open-source-labs/Docketeer/network/members
-[stars-shield]: https://img.shields.io/github/stars/open-source-labs/Docketeer.svg?style=for-the-badge
-[stars-url]: https://github.com/open-source-labs/Docketeer/stargazers
-[issues-shield]: https://img.shields.io/github/issues/open-source-labs/Docketeer.svg?style=for-the-badge
-[issues-url]: https://github.com/open-source-labs/Docketeer/issues
-[license-shield]: https://img.shields.io/github/license/open-source-labs/Docketeer.svg?style=for-the-badge
-[license-url]: https://github.com/open-source-labs/Docketeer/blob/master/LICENSE.txt
-[linkedin-shield]: https://img.shields.io/badge/-LinkedIn-black.svg?style=for-the-badge&logo=linkedin&colorB=555
-[linkedin-url]: https://www.linkedin.com/company/docketeer
-[product-screenshot]: images/screenshot.png
+Distributed under the MIT License. See [License](LICENSE) for more information.

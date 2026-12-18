@@ -1,0 +1,6 @@
+.wrapper { composes: page from '../Page.module.css'; }
+.searchHolder, .buttonHolder { composes: toolbar from '../Page.module.css'; }
+.searchHolder h1 { flex-basis: 100%; }
+.volumesDisplay { composes: grid from '../Page.module.css'; }
+.volumesCard { composes: card from '../Page.module.css'; }
+.volumesCard button { justify-self: start; }

@@ -1,0 +1,3 @@
+.wrapper fieldset { min-width: 0; border: 1px solid #75828e; border-radius: .5rem; padding: .65rem; display: grid; gap: .4rem; max-height: 18rem; overflow: auto; }
+.wrapper legend { padding-inline: .35rem; font-weight: 600; }
+.wrapper label { margin-inline-start: .45rem; }

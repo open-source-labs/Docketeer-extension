@@ -1,0 +1,3 @@
+.connect { composes: primary from '../DialogSurface.module.css'; }
+.disconnect { composes: action from '../DialogSurface.module.css'; }
+.connectOrDisconnectButton { display: flex; }

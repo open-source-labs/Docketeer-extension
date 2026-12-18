@@ -1,0 +1,75 @@
+import DialogCloseButton from '../DialogCloseButton';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Overlay from '../Overlay';
+import { ImageService, imageScanTarget } from '../../models/docker/ImageService';
+import { useActions } from '../../state/hooks';
+import styles from './CreateContainer.module.css';
+
+export default function CreateContainer() {
+  const [open, setOpen] = useState(false);
+  return <>
+    <button type="button" className={styles.primary} onClick={() => setOpen(true)}>Create container from image…</button>
+    {open && <CreateForm close={() => setOpen(false)} />}
+  </>;
+}
+
+function CreateForm({ close }: { close: () => void }) {
+  const actions = useActions();
+  const [images, setImages] = useState<[label: string, id: string][]>([]);
+  const [reference, select] = useState('');
+  const [name, setName] = useState('');
+  const [host, setHost] = useState('');
+  const [container, setContainer] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submitting = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    ImageService.getImages(controller.signal).then(rows => {
+      if (controller.signal.aborted) return;
+      const refs = new Map(rows.map(row => [imageScanTarget(row.ScanName ?? row.Repository + ':' + row.Tag, row.ID), row.ID]));
+      setImages([...refs].sort(([a], [b]) => a.localeCompare(b)));
+      if (!refs.size) setError('No local images available.');
+    }).catch(() => { if (!controller.signal.aborted) setError('Could not load local images.'); });
+    return () => controller.abort();
+  }, []);
+
+  async function start(event: FormEvent) {
+    event.preventDefault();
+    const id = images.find(([label]) => label === reference)?.[1];
+    if (!id || submitting.current) return;
+    submitting.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await ImageService.runImage(id, name, host ? { host: Number(host), container: Number(container) } : undefined);
+      actions.createAlert(`Started container ${name}.`, 5, 'success');
+      await Promise.allSettled([actions.fetchRunningContainers(), actions.fetchStoppedContainers()]);
+      close();
+    } catch (failure) {
+      const detail = failure instanceof Error && failure.message !== 'internal server error' ? failure.message : '';
+      setError(`Could not confirm startup. ${detail || 'Check Containers for the name and verify the host port is available.'}`);
+    } finally {
+      submitting.current = false;
+      setBusy(false);
+    }
+  }
+
+  return <Overlay label="Create container from image" className={styles.panel} onClose={() => { if (!busy) close(); }}>
+    <header className={styles.header}><h2>Create container from image</h2><DialogCloseButton disabled={busy} onClose={close} /></header>
+    <form onSubmit={start} className={styles.form}>
+      <fieldset disabled={busy}>
+        <label>Local image<select required value={reference} onChange={e => select(e.target.value)}>
+          <option value="">Select an image</option>{images.map(([label]) => <option key={label}>{label}</option>)}
+        </select></label>
+        <label>Container name<input required minLength={2} maxLength={4096} pattern="[a-zA-Z0-9][a-zA-Z0-9_.\x2D]+" value={name} onChange={e => setName(e.target.value)} /></label>
+        <label>Localhost TCP port (optional)<input type="number" min="1" max="65535" required={!!container} value={host} onChange={e => setHost(e.target.value)} /></label>
+        <label>Container TCP port<input type="number" min="1" max="65535" required={!!host} value={container} onChange={e => setContainer(e.target.value)} /></label>
+      </fieldset>
+      {error && <p role="alert">{error}</p>}
+      <footer>
+        <button className={styles.primary} disabled={busy || !reference}>{busy ? 'Starting…' : 'Create and start'}</button></footer>
+    </form>
+  </Overlay>;
+}

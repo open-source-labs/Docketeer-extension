@@ -1,0 +1,7 @@
+.wrapper { composes: page from '../Page.module.css'; }
+.heading { composes: toolbar from '../Page.module.css'; justify-content: space-between; }
+.listHolder, .listHolderStopped { composes: panel from '../Page.module.css'; }
+.count { font-size: .9rem; color: var(--secondary-text); }
+.cardGroup { composes: grid from '../Page.module.css'; }
+.counterDiv { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; justify-content: space-between; }
+.cleanup { composes: destructive from '../DialogSurface.module.css'; }

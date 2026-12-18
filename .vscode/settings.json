@@ -1,17 +1,6 @@
 {
-  "workbench.localHistory.enabled": true,
   "editor.tabSize": 2,
-  "editor.formatOnSave": false,
-  "editor.formatOnPaste": true,
-  "editor.formatOnType": true,
   "editor.codeActionsOnSave": {
-    "source.fixAll.eslint": "explicit"
-  },
-  "editor.acceptSuggestionOnEnter": "off",
-  "github.copilot.enable": {
-    "*": false,
-    "plaintext": false,
-    "markdown": false,
-    "scminput": false
+    "source.fixAll.oxc": "explicit"
   }
 }

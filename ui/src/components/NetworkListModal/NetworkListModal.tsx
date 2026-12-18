@@ -1,99 +1,126 @@
-// NetworkListModal.tsx
-import React, { useEffect } from 'react';
-import Modal from 'react-modal';
-import { NetworkContainerListType, NetworkListModalProps } from '../../../ui-types';
+import DialogCloseButton from '../DialogCloseButton';
+import { useCallback, useEffect, useRef, useState, type JSX } from 'react';
+import Overlay from '../Overlay';
+import type { ContainerPS, NetworkAndContainer } from '../../../../types';
+import { useActions } from '../../state/hooks';
+import { NetworkService } from '../../models/docker/NetworkService';
 import ConnectOrDisconnect from '../ConnectOrDisconnect/ConnectOrDisconnect';
-import styles from './NetworkListModal.module.scss';
-import globalStyles from '../global.module.scss';
+import styles from './NetworkListModal.module.css';
 
 
-/**
- * @module | NetworkListModal.tsx
- * @description | This component renders a modal window that displays all of the networks that exist for the corresponding container to attach to or disconnect from.
- **/
+interface NetworkListModalProps {
+  container: ContainerPS;
+  isOpen: boolean;
+  closeNetworkList: () => void;
+}
 
-const NetworkListModal = ({
-  Names,
-  container,
-  isOpen,
-  connectToNetwork,
-  disconnectFromNetwork,
-  closeNetworkList,
-  networkContainerList
-}: NetworkListModalProps): JSX.Element => {
-  // Declare a variable 'scrollPosition' with an initial value of 0.
-  let scrollPosition = 0;
-  // Function 'getScrollPosition' that returns the current value of 'scrollPosition'.
-  const getScrollPosition = () => scrollPosition;
-  // Function 'setScrollPosition' that takes a 'position' argument and updates the 'scrollPosition' variable with the new value.
-  const setScrollPosition = (position: number) => (scrollPosition = position);
+type Membership = { status: 'loading' | 'unavailable' } | { status: 'ready'; networks: NetworkAndContainer[] };
 
-  // useEffect that sets up an event listener to track scroll position changes and saves them in the 'scrollPositionModule'.
-  useEffect(() => {
-    // This function 'handleScroll' is called whenever the user scrolls the window.
-    const handleScroll = () => {
-      // Get the current vertical scroll position of the window.
-      const scrollY = window.scrollY;
-      // Call the 'setScrollPosition' function from 'scrollPositionModule' to update the stored scroll position.
-      setScrollPosition(scrollY);
-    };
-    // Add the 'handleScroll' function as a scroll event listener on the window.
-    window.addEventListener('scroll', handleScroll);
-    // Cleanup function that runs when the component is unmounted, and it removes the event listener to avoid memory leaks.
-    return () => {
-      // Remove the 'handleScroll' function as a scroll event listener from the window.
-      window.removeEventListener('scroll', handleScroll);
-    };
+const NetworkListModal = ({ container, isOpen, closeNetworkList }: NetworkListModalProps): JSX.Element | null => {
+  const actions = useActions();
+  const containerId = container.statsId ?? container.ID;
+  const [membership, setMembership] = useState<Membership>({ status: 'loading' });
+  const [changing, setChanging] = useState(false);
+  const [changeError, setChangeError] = useState('');
+  const read = useRef<AbortController | null>(null);
+
+  const cancelRead = useCallback(() => {
+    read.current?.abort();
+    read.current = null;
   }, []);
 
-  // useEffect that retrieves the previously saved scroll position from the 'scrollPositionModule' and applies it to the window's scroll position.
+  const readMembership = useCallback(() => {
+    cancelRead();
+    const controller = new AbortController();
+    read.current = controller;
+    return NetworkService.getAllContainersOnAllNetworks(controller.signal).then(networks => {
+      if (!controller.signal.aborted) setMembership({ status: 'ready', networks });
+    }).catch(() => {
+      if (!controller.signal.aborted) setMembership({ status: 'unavailable' });
+    });
+  }, [cancelRead]);
+
   useEffect(() => {
-    // Get the previously stored scroll position from 'scrollPositionModule'.
-    const savedScrollPosition = getScrollPosition();
-    if (savedScrollPosition !== null) {
-      // scroll the window to the retrieved scroll position, effectively restoring the previous scroll position if there's savedScrollPosition available
-      window.scrollTo(0, savedScrollPosition);
+    if (!isOpen) return;
+    readMembership().catch(() => {});
+    return cancelRead;
+  }, [isOpen, readMembership, cancelRead]);
+
+  function refreshMembership() {
+    setMembership({ status: 'loading' });
+    return readMembership();
+  }
+
+  function close() {
+    cancelRead();
+    setMembership({ status: 'loading' });
+    setChangeError('');
+    closeNetworkList();
+  }
+
+  async function changeMembership(target: string, connected: boolean) {
+    setChanging(true);
+    setChangeError('');
+    try {
+      const acknowledged = connected
+        ? await NetworkService.disconnectContainerFromNetwork(target, containerId)
+        : await NetworkService.connectContainerToNetwork(target, containerId);
+      if (!acknowledged) {
+        const message = 'Could not confirm the network change.';
+        if (read.current) {
+          setChangeError(message);
+          await refreshMembership();
+        } else {
+          actions.createAlert(message, 4, 'error');
+        }
+        return;
+      }
+      await Promise.all([
+        read.current && refreshMembership(),
+        actions.fetchRunningContainers().catch(() => {
+          actions.createAlert('The network change succeeded, but the container list could not be refreshed.', 4, 'warning');
+        }),
+      ]);
+    } finally {
+      setChanging(false);
     }
-  }, []);
-
+  }
+  if (!isOpen) return null;
   return (
-    <Modal
-      isOpen={isOpen}
-      onRequestClose={closeNetworkList}
-      contentLabel="Network List"
-      className={styles.modal}
-      overlayClassName={styles.overlay}
-      ariaHideApp={false}
-    >
-      <div>
-        <h4>{Names.toUpperCase()} CONNECTIONS</h4>
-        <div className={styles.containerNetworks}>
-          {networkContainerList.map(
-            (network: NetworkContainerListType, index: number) => {
-              return (
-                <div className={styles.networkDiv} key={index}>
-                  <p id={styles.networkName}>{network.networkName}</p>
-                  <ConnectOrDisconnect
-                    container={container}
-                    networkName={network.networkName}
-                    connectToNetwork={connectToNetwork}
-                    disconnectFromNetwork={disconnectFromNetwork}
-                  />
-                </div>
-              );
-            }
-          )}
+    <Overlay label="Manage networks" className={styles.modal} onClose={close}>
+      <header className={styles.header}>
+        <div>
+          <h2>Manage networks</h2>
+          <p>{container.Names}</p>
         </div>
-        <div className={styles.buttonDiv}>
-          <button
-            className={globalStyles.buttonSmall}
-            onClick={() => closeNetworkList()}
-          >
-            CLOSE
-          </button>
-        </div>
+        <DialogCloseButton onClose={close} />
+      </header>
+      <div className={styles.containerNetworks}>
+        {changeError && <p className={styles.feedback} role="alert">{changeError}</p>}
+        {membership.status === 'loading' && <p className={styles.feedback} role="status">Loading network memberships…</p>}
+        {membership.status === 'unavailable' && <div className={styles.feedback}>
+          <p role="alert">Could not load network memberships.</p>
+          <button type="button" onClick={() => refreshMembership().catch(() => {})}>Retry</button>
+        </div>}
+        {membership.status === 'ready' && !membership.networks.length &&
+          <p className={styles.feedback} role="status">No networks available.</p>}
+        {membership.status === 'ready' && membership.networks.map(network => {
+          const target = network.networkId;
+          // docker ps abbreviates IDs to 12 characters; network inspect returns the full ID.
+          const connected = network.containers.some(member =>
+            member.ID === containerId || member.ID.slice(0, 12) === containerId);
+          return (
+            <div className={styles.networkDiv} data-connected={connected} key={target}>
+              <p className={styles.networkName} title={target}>{network.networkName}</p>
+              {network.networkName !== 'docketeer_default' && (
+                <ConnectOrDisconnect connected={connected} disabled={changing}
+                  onChange={() => changeMembership(target, connected)} />
+              )}
+            </div>
+          );
+        })}
       </div>
-    </Modal>
+    </Overlay>
   );
 };
 
