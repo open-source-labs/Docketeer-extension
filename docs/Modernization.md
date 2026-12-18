@@ -6,15 +6,15 @@ Docketeer 21 runs one service instead of seven. The Node.js backend talks direct
 
 ## Measured impact
 
-We compared Docketeer 21 with the published Docketeer 20.0.0 stack. Image size, memory, scan and page timing results describe the measured pre-update build. Image sizes count shared layers once across all services. We rebuilt the Docketeer 20 UI from source to measure JavaScript size and used the source manifests and lockfiles to count dependencies. MB and GB are decimal.
+We compared Docketeer 21 with the published Docketeer 20.0.0 stack. Image sizes count shared layers once across all services. We rebuilt the Docketeer 20 UI from source to measure JavaScript size and used the source manifests and lockfiles to count dependencies. MB and GB are decimal.
 
 | Measure | Docketeer 20 | Docketeer 21 |
 |---|---:|---:|
 | Persistent containers | 7 | 1 |
 | Compressed AMD64 layers across all services | 655.05 MB | 83.01 MB |
-| Median idle service memory | 767.44 MB | 27.44 MB |
+| Median idle service memory | 780.30 MB | 27.12 MB |
 | Required local vulnerability database | 1.123 GB | 0 B |
-| Grype package–vulnerability matches | 628 | 56 |
+| Grype package–vulnerability matches | 643 | 57 |
 | Production npm dependencies across the UI and backend | 33 | 4 |
 | Production npm lockfile entries | 295 | 8 |
 | Cold Containers JavaScript (gzip level 6) | 396,466 B | 85,404 B |
@@ -29,10 +29,10 @@ We timed both versions in standalone Chrome with three items per page. We calcul
 
 | Page and visit | Docketeer 20 median / p95 | Docketeer 21 median / p95 | Change in median / p95 |
 |---|---:|---:|---:|
-| Images, cold | 646 / 934 ms | 283 / 483 ms | -56.1% / -48.3% |
-| Images, repeat | 275 / 565 ms | 145 / 296 ms | -47.1% / -47.5% |
-| Containers, cold | 781 / 1662 ms | 272 / 553 ms | -65.2% / -66.7% |
-| Containers, repeat | 293 / 670 ms | 152 / 361 ms | -48.3% / -46.1% |
+| Images, cold | 360 / 553 ms | 193 / 256 ms | -46.4% / -53.7% |
+| Images, repeat | 145 / 291 ms | 94 / 134 ms | -35.3% / -53.8% |
+| Containers, cold | 398 / 656 ms | 179 / 260 ms | -55.0% / -60.3% |
+| Containers, repeat | 198 / 333 ms | 78 / 198 ms | -60.6% / -40.6% |
 
 ## Live container metrics
 
