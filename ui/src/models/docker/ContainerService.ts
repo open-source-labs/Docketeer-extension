@@ -10,7 +10,7 @@ export const ContainerService = {
     const url = '/api/docker/container/stats';
     const token = crypto.randomUUID();
     const sdk = desktopService();
-    const cancel = () => { void sdk?.request({ method: 'POST', url: url + '/cancel', data: { token }, headers: {} }).catch(() => {}); };
+    const cancel = () => { if (sdk) void sdk.request({ method: 'POST', url: url + '/cancel', data: { token }, headers: {} }).catch(() => {}); };
     if (sdk) signal.addEventListener('abort', cancel, { once: true });
     try {
       const data = await ddClientRequest(url, 'POST', { id, token }, {}, signal);

@@ -6,7 +6,7 @@ Docketeer 21 runs one service instead of seven. The Node.js backend talks direct
 
 ## Measured impact
 
-We compared Docketeer 21 with the published Docketeer 20.0.0 stack. Image sizes count shared layers once across all services. We rebuilt the Docketeer 20 UI from source to measure JavaScript size and used the source manifests and lockfiles to count dependencies. MB and GB are decimal.
+We compared Docketeer 21 with the published Docketeer 20.0.0 stack. Image size, memory, scan and page timing results describe the measured pre-update build. Image sizes count shared layers once across all services. We rebuilt the Docketeer 20 UI from source to measure JavaScript size and used the source manifests and lockfiles to count dependencies. MB and GB are decimal.
 
 | Measure | Docketeer 20 | Docketeer 21 |
 |---|---:|---:|
@@ -17,7 +17,7 @@ We compared Docketeer 21 with the published Docketeer 20.0.0 stack. Image sizes 
 | Grype package–vulnerability matches | 628 | 56 |
 | Production npm dependencies across the UI and backend | 33 | 4 |
 | Production npm lockfile entries | 295 | 8 |
-| Cold Containers JavaScript (gzip level 6) | 396,466 B | 85,762 B |
+| Cold Containers JavaScript (gzip level 6) | 396,466 B | 85,404 B |
 
 **Image scans.** Grype 0.122.1 found **91% fewer vulnerability matches** in Docketeer 21. We scanned both AMD64 extension images against the same advisory database and excluded separate services. A single advisory can match several packages. Grype also warned that its coverage of Alpine 3.16 in Docketeer 20 may be incomplete.
 
