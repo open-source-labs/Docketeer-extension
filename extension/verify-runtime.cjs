@@ -19,13 +19,13 @@ async function verify(arch, mode) {
   assert.ok(['production', 'development'].includes(mode));
   assert.equal(process.platform, 'linux');
   assert.equal(process.arch, arch === 'amd64' ? 'x64' : 'arm64');
-  assert.equal(process.version, 'v26.15.0');
+  assert.equal(process.version, 'v26.15.1');
   for (const file of [process.execPath, '/usr/local/bin/osv-scanner']) {
     assert.equal(elfMachine(file), arch === 'amd64' ? 62 : 183, file);
   }
   const version = (file, args) => execFileSync(file, args, { encoding: 'utf8' });
   for (const dir of process.env.PATH.split(':')) assert.ok(!fs.existsSync(path.join(dir, 'docker')), 'packaged Docker CLI');
-  assert.match(version('/usr/local/bin/osv-scanner', ['--version']), /^osv-scanner version: 2\.7\.1$/m);
+  assert.match(version('/usr/local/bin/osv-scanner', ['--version']), /^osv-scanner version: 2\.8\.1$/m);
   for (const file of ['/usr/local/bin/grype', '/root/.cache/grype', '/opt/docketeer-db', '/grafana', '/prometheus']) assert.ok(!fs.existsSync(file), file);
   fs.accessSync('/backend/dist/controllers/osv/discovery.js');
   assert.equal(process.report.getReport().header.glibcVersionRuntime, '2.41');

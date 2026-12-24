@@ -84,7 +84,7 @@ test('production and development use pinned target-native scanners, run image ve
   const inputs = recipe.split('\n').filter(line => /^(# syntax|ARG NODE_IMAGE|FROM gcr.io|ADD --checksum)/.test(line));
   expect(inputs).toHaveLength(5);
   for (const line of inputs) expect(line).toMatch(/sha256:[0-9a-f]{64}\b/);
-  for (const arch of arches) expect(recipe).toContain('/v2.7.1/osv-scanner_linux_' + arch + ' /osv');
+  for (const arch of arches) expect(recipe).toContain('/v2.8.1/osv-scanner_linux_' + arch + ' /osv');
   const stages = Array.from(recipe.matchAll(/^FROM (.+) AS (.+)$/gm));
   expect(stages.at(-1)[2]).toEqual('production');
   expect(recipe).toContain('FROM osv-${TARGETARCH} AS osv-binary');

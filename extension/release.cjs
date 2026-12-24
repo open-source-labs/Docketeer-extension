@@ -175,7 +175,7 @@ async function verifyNative(version, temp, localOnly) {
     // Use a fresh synthetic public package fixture to check the scanner shipped in this archive.
     run('python3', ['-B', 'tests/qualification/scanner_gate.py', image]);
     assert.equal(await digest(archive), sha, 'Candidate changed during verification');
-    const record = { arch, version, revision: rev, archiveSha256: sha, manifest: descriptors[arch], scanner: 'osv-2.7.1' };
+    const record = { arch, version, revision: rev, archiveSha256: sha, manifest: descriptors[arch], scanner: 'osv-2.8.1' };
     if (localOnly) record.scope = 'local-runtime';
     fs.writeFileSync(path.join(temp, 'report'), JSON.stringify(record, null, 2) + '\n');
   } finally { run('docker', ['image', 'rm', '--no-prune', image]); }
@@ -184,7 +184,7 @@ async function verifyNative(version, temp, localOnly) {
 
 function checkReports(records, version, rev, sha, descriptors) {
   for (const arch of platforms) {
-    assert.deepEqual(records[arch], { arch, version, revision: rev, archiveSha256: sha, manifest: descriptors[arch], scanner: 'osv-2.7.1' },
+    assert.deepEqual(records[arch], { arch, version, revision: rev, archiveSha256: sha, manifest: descriptors[arch], scanner: 'osv-2.8.1' },
       'Missing or stale native verification for ' + arch);
   }
 }

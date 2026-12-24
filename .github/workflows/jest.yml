@@ -61,7 +61,7 @@ jobs:
             --tmpfs /tmp:rw,mode=1777 --tmpfs /db:rw,noexec,nosuid,nodev,size=6g,mode=1777 \
             --mount "type=bind,src=$RUNNER_TEMP/qualification.tar,dst=/subject.tar,readonly" \
             -e GRYPE_DB_CACHE_DIR=/db -e GRYPE_DB_VALIDATE_AGE=true -e GRYPE_DB_MAX_ALLOWED_BUILT_AGE=120h -e GRYPE_CHECK_FOR_APP_UPDATE=false \
-            anchore/grype:v0.122.1@sha256:661583704a253c0448ed63998b5ea2cd9d5a76ee71eedc4aed439b8ce3e93a1c \
+            anchore/grype:v0.124.0@sha256:4a04a5aa499cf7b31034a7a64adc098d642ab35b76535db878503dfacf8e9a77 \
             docker-archive:/subject.tar -o json > "$RUNNER_TEMP/scan.json"
           jq -ce '{architecture:.source.target.architecture,scanner:.descriptor.version,database:.descriptor.db.status.built,
             matches:(.matches|length),advisories:[.matches[]|[.artifact.name,.vulnerability.id,.vulnerability.severity,.vulnerability.fix.state]]}' "$RUNNER_TEMP/scan.json"
