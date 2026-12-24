@@ -1,0 +1,25 @@
+.wrapper { composes: page from '../Page.module.css'; }
+.runningContainersHolder, .logsHolder { composes: panel from '../Page.module.css'; }
+.runningLeft { display: grid; gap: .85rem; }
+.runningLeft p { max-width: 75ch; color: var(--secondary-text); }
+.selectors { composes: grid from '../Page.module.css'; }
+.timeframe, .buttonHolder { composes: toolbar from '../Page.module.css'; }
+.timeframe label { display: grid; gap: .25rem; }
+.tableHolder { overflow: auto; max-height: 65vh; }
+.logsHolder { display: block; }
+.logsHolder > * { margin-bottom: .5rem; }
+.logsHolder label { margin-inline-start: .4rem; }
+.runningLeft { min-width: 0; container-type: inline-size; }
+.timeframe { display: grid; grid-template-columns: repeat(2,minmax(0, 17rem)); }
+.timeframe input, .keywordsearch input { width: 100%; min-width: 0; min-height: 2.75rem; box-sizing: border-box; }
+.keywordsearch { max-width: 35rem; }
+@container (max-width: 36rem) {
+  .timeframe { grid-template-columns: minmax(0,1fr); }
+  .buttonHolder { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .buttonHolder button { min-height: 2.75rem; }
+}
+
+.logTable { width: 100%; min-width: 35rem; overflow: visible; }
+.logTable thead { position: sticky; top: 0; z-index: 1; }
+.logTable :is(th,td):nth-child(4) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.logTable :is(th,td):last-child { width: 60%; overflow-wrap: anywhere; }

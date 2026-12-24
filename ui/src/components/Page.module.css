@@ -1,0 +1,23 @@
+.page {
+  width: min(100%, 82rem); margin-inline: auto;
+  padding: 1rem clamp(1rem, 3vw, 2.25rem) 2rem;
+  display: grid; gap: 1rem; align-content: start; grid-template-columns: minmax(0, 1fr);
+  background: var(--page-background); background-clip: content-box;
+  line-height: 1.45; overflow-wrap: anywhere;
+}
+.page h1 { font-size: clamp(1.6rem, 3vw, 2.2rem); }
+.page h2 { font-size: 1.2rem; }
+.page :where(button, input:not([type=checkbox]), select) {
+  padding: .45rem .8rem; max-width: 100%; font: inherit; border: 1px solid #8996a4;
+  border-radius: .4rem; background: var(--page-background); color: var(--page-text);
+}
+.page button:disabled { opacity: .65; border-style: dashed; }
+.page a { color: var(--accent-text); text-decoration: underline; text-underline-offset: .16em; }
+.panel, .card {
+  min-width: 0; border: 1px solid #75828e; border-radius: .75rem; padding: clamp(1rem, 2vw, 1.5rem);
+  display: grid; align-content: start; gap: .75rem;
+}
+.panel { background: var(--page-background); }
+.card { background: var(--card-surface); color: var(--surface-text); }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,24rem),1fr)); }
+.toolbar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
