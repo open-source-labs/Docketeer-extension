@@ -17,11 +17,13 @@ We compared Docketeer 21 with the published Docketeer 20.0.0 stack. Image sizes 
 | Grype package–vulnerability matches | 643 | 57 |
 | Production npm dependencies across the UI and backend | 33 | 4 |
 | Production npm lockfile entries | 295 | 8 |
-| Cold Containers JavaScript (gzip level 6) | 396,466 B | 85,404 B |
+| Cold Containers JavaScript (gzip level 6) | 396,466 B | 85,440 B |
 
 **Build time.** The median of three backend and UI source builds was 150.9 → 13.5 seconds cold and 63.5 → 5.0 seconds warm. Cold runs included fresh dependency installs with install scripts disabled. Warm runs reused installed dependencies. Both ran on Linux AMD64 with two CPUs and 4 GiB of memory, using Node 18 for Docketeer 20 and Node 26 for Docketeer 21. These are source build times and exclude Docker image assembly.
 
 **Image scans.** Grype 0.122.1 found **91% fewer vulnerability matches** in Docketeer 21. We scanned both AMD64 extension images against the same advisory database and excluded separate services. A single advisory can match several packages. Grype also warned that its coverage of Alpine 3.16 in Docketeer 20 may be incomplete.
+
+The latest release checks with Grype 0.124.0 found 56 matches in each Docketeer 21 image, AMD64 and ARM64.
 
 **Memory.** Each stack ran in a fresh two-vCPU Linux VM with 4 GiB of RAM. The median covers 16 samples at five-second intervals. The older stack ran ARM64 backend executables under emulation and used an external MongoDB instance excluded from the total.
 
