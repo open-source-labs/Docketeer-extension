@@ -1,4 +1,10 @@
-.overlay { max-width: none; }
+.overlay.overlay { max-width: none; overflow: hidden; }
+.overlay[open] { display: flex; flex-direction: column; }
+.scrollArea {
+  display: flex; flex-direction: column;
+  flex: 1; min-height: 0; max-height: inherit;
+  overflow: auto; overscroll-behavior: contain;
+}
 .overlay::backdrop {
   background: rgb(0 0 0 / 50%);
   overflow: hidden;

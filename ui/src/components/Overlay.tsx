@@ -37,6 +37,6 @@ export default function Overlay({ label, labelledBy, className, onClose, childre
         backdropPress.current = null;
         if (pressed !== null && pressed === event.pointerId && outside(event)) onClose();
       }}>
-      {children}
+      <div className={styles.scrollArea}>{children}</div>
     </dialog>, document.body);
 }
